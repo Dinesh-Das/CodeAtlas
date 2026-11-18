@@ -5,6 +5,7 @@ import {
   providerAnswerSchema,
   providerEvaluationPrompt,
   providerVariantOrder,
+  readCodexRunMetrics,
   scoreProviderAnswer,
   scoreProviderEvidence,
   answerReviewDigest,
@@ -45,6 +46,30 @@ describe("provider evaluation protocol", () => {
     expect(providerVariantOrder(0, 1)).toEqual(["codeatlas", "native"]);
     expect(providerVariantOrder(0, 2)).toEqual(["native", "codeatlas"]);
     expect(providerVariantOrder(1, 1)).toEqual(["native", "codeatlas"]);
+  });
+
+  it("keeps the CodeAtlas packet budget separate from the full model context limit", () => {
+    const measuredTask = { ...task, context_token_budget: 100_000, packet_budget_bytes: 6_000 };
+    expect(providerEvaluationPrompt(measuredTask, "codeatlas", "/tool/codeatlas.js"))
+      .toContain("--budget 6000 --format json");
+    expect(providerEvaluationPrompt(task, "codeatlas", "/tool/codeatlas.js"))
+      .toContain("--budget 900 --format json");
+  });
+
+  it("uses completed turn usage and counts each completed tool call once", () => {
+    const item = { id: "item_1", type: "command_execution" };
+    const events = [
+      { type: "item.started", item },
+      { type: "item.completed", item },
+      { type: "item.completed", item: { id: "item_2", type: "agent_message" } },
+      { type: "turn.completed", usage: { input_tokens: 24_000, cached_input_tokens: 5_000, output_tokens: 180 } },
+    ];
+    expect(readCodexRunMetrics(events.map((event) => JSON.stringify(event)).join("\n")))
+      .toEqual({ inputTokens: 24_000, outputTokens: 180, toolCalls: 1 });
+    expect(() => readCodexRunMetrics('{"type":"thread.started","input_tokens":50}'))
+      .toThrow(/no completed turn/u);
+    expect(() => readCodexRunMetrics('{"type":"turn.completed","usage":{"input_tokens":0,"output_tokens":0}}'))
+      .toThrow(/input_tokens/u);
   });
 
   it("validates and deterministically scores structured answers", () => {

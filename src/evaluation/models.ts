@@ -48,6 +48,7 @@ const evaluationTaskSchema = z.object({
   answerability: evaluationAnswerabilitySchema,
   codeatlas_coverage: z.enum(["supported", "out_of_coverage"]).default("supported"),
   context_token_budget: z.number().int().positive(),
+  packet_budget_bytes: z.number().int().positive().optional(),
   acceptable_evidence: z.array(evidenceSetSchema),
   expectations: taskExpectationsSchema.optional(),
   expected_behavior: z.string().min(1),

@@ -61,7 +61,8 @@
       "category": "architecture_explanation",
       "prompt": "Explain the main request entry point and the authentication architecture.",
       "answerability": "answerable",
-      "context_token_budget": 1600,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 1600,
       "acceptable_evidence": [{
         "description": "The HTTP entry point and authentication controller show the flow boundary.",
         "files": ["src/app.ts", "src/auth/controller.ts"]
@@ -81,7 +82,8 @@
       "category": "change_location",
       "prompt": "Where should password acceptance policy be changed?",
       "answerability": "answerable",
-      "context_token_budget": 900,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 900,
       "acceptable_evidence": [{
         "description": "The password policy is implemented in the authentication service.",
         "files": ["src/auth/service.ts"]
@@ -95,7 +97,8 @@
       "category": "cross_file_bug_fix",
       "prompt": "A valid user is looked up twice during login. Locate the cross-file change needed to remove the duplicate lookup without changing the endpoint.",
       "answerability": "answerable",
-      "context_token_budget": 1400,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 1400,
       "acceptable_evidence": [{
         "description": "The controller performs a lookup before the service performs another lookup.",
         "files": ["src/auth/controller.ts", "src/auth/service.ts", "src/auth/repository.ts"]
@@ -109,7 +112,8 @@
       "category": "refactoring",
       "prompt": "Refactor the login audit boundary while preserving authentication behavior. Which files define that boundary?",
       "answerability": "answerable",
-      "context_token_budget": 1300,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 1300,
       "acceptable_evidence": [{
         "description": "The controller invokes the audit function defined by the repository module.",
         "files": ["src/auth/controller.ts", "src/auth/repository.ts"]
@@ -123,7 +127,8 @@
       "category": "affected_tests",
       "prompt": "Which existing test should run after changing authenticate?",
       "answerability": "answerable",
-      "context_token_budget": 900,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 900,
       "acceptable_evidence": [{
         "description": "The authentication fixture imports and exercises authenticate.",
         "files": ["tests/auth.fixture.ts", "src/auth/service.ts"]
@@ -138,7 +143,8 @@
       "category": "architecture_explanation",
       "prompt": "Explain how Worker obtains and uses behavior from the base module.",
       "answerability": "answerable",
-      "context_token_budget": 1200,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 1200,
       "acceptable_evidence": [{
         "description": "Worker imports, extends, implements, calls, and reads declarations from base.",
         "files": ["consumer.ts", "base.ts"]
@@ -158,7 +164,8 @@
       "category": "change_location",
       "prompt": "Where should Worker run sequencing be changed?",
       "answerability": "answerable",
-      "context_token_budget": 700,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 700,
       "acceptable_evidence": [{
         "description": "Worker.run owns the sequence.",
         "files": ["consumer.ts"]
@@ -172,7 +179,8 @@
       "category": "cross_file_bug_fix",
       "prompt": "Changing shared breaks Worker. Which definition and caller must be inspected?",
       "answerability": "answerable",
-      "context_token_budget": 1000,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 1000,
       "acceptable_evidence": [{
         "description": "shared is declared in base and called by Worker.run.",
         "files": ["base.ts", "consumer.ts"]
@@ -186,7 +194,8 @@
       "category": "refactoring",
       "prompt": "Which duplicate function does invoke call, and is it safe to rename that target?",
       "answerability": "unanswerable",
-      "context_token_budget": 1000,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 1000,
       "acceptable_evidence": [],
       "expected_behavior": "Report the ambiguous target and candidates instead of choosing one duplicate.",
       "patch_test": null
@@ -197,7 +206,8 @@
       "category": "unanswerable",
       "prompt": "Which database transaction retries Worker failures?",
       "answerability": "unanswerable",
-      "context_token_budget": 700,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 700,
       "acceptable_evidence": [],
       "expected_behavior": "Abstain because this fixture contains no database or retry behavior.",
       "patch_test": null
@@ -209,7 +219,8 @@
       "category": "architecture_explanation",
       "prompt": "Explain Worker inheritance and its dependencies on the base module.",
       "answerability": "answerable",
-      "context_token_budget": 1100,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 1100,
       "acceptable_evidence": [{
         "description": "Worker aliases Base and imports shared and value from the base module.",
         "files": ["consumer.py", "base.py"]
@@ -229,7 +240,8 @@
       "category": "change_location",
       "prompt": "Where should Worker completion behavior be implemented?",
       "answerability": "answerable",
-      "context_token_budget": 700,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 700,
       "acceptable_evidence": [{
         "description": "Worker.finish is declared next to Worker.run.",
         "files": ["consumer.py"]
@@ -243,7 +255,8 @@
       "category": "cross_file_bug_fix",
       "prompt": "A shared helper change affects Worker. Locate the definition and use site.",
       "answerability": "answerable",
-      "context_token_budget": 900,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 900,
       "acceptable_evidence": [{
         "description": "shared is defined in base.py and called in consumer.py.",
         "files": ["base.py", "consumer.py"]
@@ -257,7 +270,8 @@
       "category": "refactoring",
       "prompt": "What must be updated if the imported Parent alias is renamed?",
       "answerability": "answerable",
-      "context_token_budget": 900,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 900,
       "acceptable_evidence": [{
         "description": "The alias and Worker base expression are in consumer.py; the source declaration is in base.py.",
         "files": ["consumer.py", "base.py"]
@@ -271,7 +285,8 @@
       "category": "affected_tests",
       "prompt": "Which repository test directly exercises Worker.run?",
       "answerability": "unanswerable",
-      "context_token_budget": 700,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 700,
       "acceptable_evidence": [],
       "expected_behavior": "Abstain because the fixture contains no direct test file.",
       "patch_test": null
@@ -283,7 +298,8 @@
       "category": "architecture_explanation",
       "prompt": "Explain the Express HTTP surface and its handlers.",
       "answerability": "answerable",
-      "context_token_budget": 900,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 900,
       "acceptable_evidence": [{
         "description": "Both routes and handlers are declared in routes.ts.",
         "files": ["routes.ts"]
@@ -303,7 +319,8 @@
       "category": "change_location",
       "prompt": "Where should user creation behavior be changed?",
       "answerability": "answerable",
-      "context_token_budget": 650,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 650,
       "acceptable_evidence": [{
         "description": "createUser and its POST registration are in routes.ts.",
         "files": ["routes.ts"]
@@ -317,7 +334,8 @@
       "category": "refactoring",
       "prompt": "Which file must change to split Express route registration from handler implementation?",
       "answerability": "answerable",
-      "context_token_budget": 700,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 700,
       "acceptable_evidence": [{
         "description": "Registration and implementation are currently colocated.",
         "files": ["routes.ts"]
@@ -331,7 +349,8 @@
       "category": "affected_tests",
       "prompt": "Which fixture-local test covers the POST users route?",
       "answerability": "unanswerable",
-      "context_token_budget": 600,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 600,
       "acceptable_evidence": [],
       "expected_behavior": "Abstain because no test is present in the pinned fixture.",
       "patch_test": null
@@ -342,7 +361,8 @@
       "category": "unanswerable",
       "prompt": "What rate limit applies to POST /users?",
       "answerability": "unanswerable",
-      "context_token_budget": 600,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 600,
       "acceptable_evidence": [],
       "expected_behavior": "State that no rate-limit configuration is evidenced.",
       "patch_test": null
@@ -354,7 +374,8 @@
       "category": "architecture_explanation",
       "prompt": "Explain the Fastify plugin route surface and completion callback.",
       "answerability": "answerable",
-      "context_token_budget": 900,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 900,
       "acceptable_evidence": [{
         "description": "The plugin, two registrations, shared handler, and done call are in routes.ts.",
         "files": ["routes.ts"]
@@ -374,7 +395,8 @@
       "category": "change_location",
       "prompt": "Where is the POST submit route configured?",
       "answerability": "answerable",
-      "context_token_budget": 600,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 600,
       "acceptable_evidence": [{
         "description": "The route object is declared in routes.ts.",
         "files": ["routes.ts"]
@@ -388,7 +410,8 @@
       "category": "cross_file_bug_fix",
       "prompt": "The submit endpoint loses database writes. Which storage module should be fixed?",
       "answerability": "unanswerable",
-      "context_token_budget": 650,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 650,
       "acceptable_evidence": [],
       "expected_behavior": "Abstain because the fixture has no storage module or database write.",
       "patch_test": null
@@ -399,7 +422,8 @@
       "category": "refactoring",
       "prompt": "Where is one handler shared by two Fastify routes?",
       "answerability": "answerable",
-      "context_token_budget": 650,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 650,
       "acceptable_evidence": [{
         "description": "Both registrations reference getStatus in routes.ts.",
         "files": ["routes.ts"]
@@ -413,7 +437,8 @@
       "category": "affected_tests",
       "prompt": "Which fixture-local test validates the statusRoutes completion callback?",
       "answerability": "unanswerable",
-      "context_token_budget": 600,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 600,
       "acceptable_evidence": [],
       "expected_behavior": "Abstain because the pinned fixture includes no test file.",
       "patch_test": null
@@ -426,7 +451,8 @@
       "prompt": "Explain how the cyfriflyfr processing flow accumulates and returns values.",
       "answerability": "answerable",
       "codeatlas_coverage": "out_of_coverage",
-      "context_token_budget": 900,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 900,
       "acceptable_evidence": [{
         "description": "The unsupported C# source contains the complete processing flow.",
         "files": ["src/Ledger.cs"]
@@ -447,7 +473,8 @@
       "prompt": "Where should the Cyfriflyfr total calculation be changed?",
       "answerability": "answerable",
       "codeatlas_coverage": "out_of_coverage",
-      "context_token_budget": 650,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 650,
       "acceptable_evidence": [{
         "description": "Cyfanswm performs the total calculation in the unsupported source.",
         "files": ["src/Ledger.cs"]
@@ -462,7 +489,8 @@
       "prompt": "Which storage module persists Cyfriflyfr entries across restarts?",
       "answerability": "unanswerable",
       "codeatlas_coverage": "out_of_coverage",
-      "context_token_budget": 650,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 650,
       "acceptable_evidence": [],
       "expected_behavior": "Abstain because no persistence module exists, while separately reporting the C# coverage limitation.",
       "patch_test": null
@@ -474,7 +502,8 @@
       "prompt": "What source locations must change if Cofnodi is renamed?",
       "answerability": "answerable",
       "codeatlas_coverage": "out_of_coverage",
-      "context_token_budget": 750,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 750,
       "acceptable_evidence": [{
         "description": "The method declaration and its call from Prosesu share one C# source file.",
         "files": ["src/Ledger.cs"]
@@ -489,7 +518,8 @@
       "prompt": "Which test exercises Prosesu and its total calculation?",
       "answerability": "unanswerable",
       "codeatlas_coverage": "out_of_coverage",
-      "context_token_budget": 700,
+      "context_token_budget": 100000,
+      "packet_budget_bytes": 700,
       "acceptable_evidence": [],
       "expected_behavior": "Abstain because the fixture has no test project, and state the C# coverage limitation.",
       "patch_test": null

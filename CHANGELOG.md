@@ -30,6 +30,8 @@ All notable changes follow semantic versioning.
 
 ### Fixed
 
+- Separate the initial CodeAtlas packet budget from provider token usage. Provider evaluations
+  now verify fixture hashes before launch and reject missing turn usage.
 - Require independently reviewed task answers before outcome gates can pass, check required
   concepts in answer text, and report evidence retrieval separately from reviewed answer success.
 - Launch Windows provider evaluations through the installed Codex JavaScript entry point or

@@ -12,8 +12,10 @@ import {
   providerAnswerSchema,
   providerEvaluationPrompt,
   providerVariantOrder,
+  readCodexRunMetrics,
   transcriptSha256,
 } from "../dist/evaluation/provider.js";
+import { validatePinnedFixtures } from "../dist/evaluation/runner.js";
 
 const execFile = promisify(execFileCallback);
 
@@ -67,41 +69,6 @@ function normalizeFile(value) {
   return value.replaceAll("\\", "/").replace(/^\.\//u, "");
 }
 
-function visit(value, callback) {
-  if (Array.isArray(value)) {
-    for (const item of value) visit(item, callback);
-  } else if (typeof value === "object" && value !== null) {
-    callback(value);
-    for (const child of Object.values(value)) visit(child, callback);
-  }
-}
-
-function eventMetrics(stdout) {
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let toolCalls = 0;
-  for (const line of stdout.split(/\r?\n/u)) {
-    if (line.trim() === "") continue;
-    let event;
-    try {
-      event = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    visit(event, (value) => {
-      const input = value.input_tokens ?? value.inputTokens;
-      const output = value.output_tokens ?? value.outputTokens;
-      if (typeof input === "number") inputTokens = Math.max(inputTokens, input);
-      if (typeof output === "number") outputTokens = Math.max(outputTokens, output);
-      const type = value.type;
-      if (typeof type === "string" && /(?:command_execution|mcp_tool_call|tool_call)$/u.test(type)) {
-        toolCalls += 1;
-      }
-    });
-  }
-  return { inputTokens, outputTokens, toolCalls };
-}
-
 async function createWorkspace(fixtureRoot, label) {
   const root = await mkdtemp(path.join(os.tmpdir(), `codeatlas-eval-${safeId(label)}-`));
   await cp(fixtureRoot, root, { recursive: true });
@@ -126,6 +93,8 @@ const options = optionsFrom(process.argv.slice(2));
 const workspaceRoot = process.cwd();
 const suitePath = path.resolve(String(options.get("--suite") ?? "evals/development.json"));
 const suite = evaluationSuiteSchema.parse(JSON.parse(await readFile(suitePath, "utf8")));
+const fixtureErrors = await validatePinnedFixtures(suite, workspaceRoot);
+if (fixtureErrors.length > 0) throw new Error(fixtureErrors.join("\n"));
 const provider = String(options.get("--provider") ?? "codex");
 if (provider !== "codex") throw new Error(`Unsupported provider ${provider}; expected codex.`);
 const model = required(options, "--model");
@@ -178,7 +147,7 @@ const run = {
   suite_sha256: evaluationSuiteSha256(suite),
   created_at: new Date().toISOString(),
   model: { provider: "openai-codex", id: model, version: modelVersion },
-  harness: { id: "codeatlas-provider-runner", version: "1.1.0" },
+  harness: { id: "codeatlas-provider-runner", version: "1.2.0" },
   cache_state: "cold",
   repeats,
   variants: ["native", "codeatlas"],
@@ -227,7 +196,7 @@ try {
             prompt_sha256: transcriptSha256(prompt),
           });
           const answer = providerAnswerSchema.parse(JSON.parse(await readFile(answerPath, "utf8")));
-          const usage = eventMetrics(providerResult.stdout);
+          const usage = readCodexRunMetrics(providerResult.stdout);
           pendingReviews.push({
             task_id: task.id, variant, repeat, answer_sha256: answerReviewDigest(task, answer),
             reviewer: "", accepted: null,
