@@ -32,6 +32,10 @@ The runner copies every pinned fixture into a fresh temporary Git repository for
 repeat, and variant. Native runs may use normal repository tools but are prohibited from running
 CodeAtlas. CodeAtlas runs initialize the local index first and must begin with a budgeted `context`
 packet. Both variants use the same read-only model, output schema, task, and cold-workspace policy.
+The runner checks all pinned fixtures before starting. Set `packet_budget_bytes` for the initial
+CodeAtlas packet and `context_token_budget` for the provider input-token ceiling applied to both
+variants. Suites without a packet budget keep their original numeric CLI budget. Usage comes from
+the completed Codex turn. Missing or zero input-token counts invalidate the run.
 The runner never sends `expected_behavior` or other rubric fields to the model, alternates which
 variant runs first, and includes CodeAtlas initialization in its duration. Automatic evidence
 retrieval success checks required files and abstention; it is reported separately from reviewed

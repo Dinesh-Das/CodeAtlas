@@ -16,6 +16,35 @@ export const providerAnswerSchema = z.object({
 
 export type ProviderAnswer = z.infer<typeof providerAnswerSchema>;
 
+const codexEventSchema = z.looseObject({ type: z.string() });
+const codexUsageSchema = z.object({
+  input_tokens: z.number().int().positive(),
+  output_tokens: z.number().int().nonnegative(),
+});
+const codexItemSchema = z.object({ type: z.string() });
+
+export function readCodexRunMetrics(events: string): {
+  inputTokens: number;
+  outputTokens: number;
+  toolCalls: number;
+} {
+  let usage: z.infer<typeof codexUsageSchema> | undefined;
+  let toolCalls = 0;
+  for (const line of events.split(/\r?\n/u)) {
+    if (line.trim() === "") continue;
+    const event = codexEventSchema.parse(JSON.parse(line));
+    if (event.type === "turn.completed") {
+      if (usage !== undefined) throw new Error("Codex emitted more than one completed turn.");
+      usage = codexUsageSchema.parse(event.usage);
+    } else if (event.type === "item.completed") {
+      const item = codexItemSchema.parse(event.item);
+      if (/(?:command_execution|tool_call|web_search)$/u.test(item.type)) toolCalls += 1;
+    }
+  }
+  if (usage === undefined) throw new Error("Codex emitted no completed turn with token usage.");
+  return { inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, toolCalls };
+}
+
 function normalizeFile(value: string): string {
   return value.replaceAll("\\", "/").replace(/^\.\//u, "");
 }
@@ -116,10 +145,11 @@ export function providerEvaluationPrompt(
   variant: EvaluationVariant,
   cliPath: string,
 ): string {
+  const packetBudget = task.packet_budget_bytes ?? task.context_token_budget;
   const variantInstructions = variant === "codeatlas"
     ? [
         "Start with this repository-local CodeAtlas command and use its evidence before opening source files:",
-        `node ${JSON.stringify(cliPath)} context ${JSON.stringify(task.prompt)} . --budget ${task.context_token_budget} --format json`,
+        `node ${JSON.stringify(cliPath)} context ${JSON.stringify(task.prompt)} . --budget ${packetBudget} --format json`,
         "You may use other read-only CodeAtlas commands when the first packet is insufficient.",
       ].join("\n")
     : "Do not run CodeAtlas. Use ordinary repository search and source-reading commands.";
