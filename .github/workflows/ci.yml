@@ -26,6 +26,8 @@ jobs:
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: npm run build
+      - name: Verify pinned evaluation fixtures
+        run: node scripts/evaluate.mjs --suite evals/development.json --verify-fixtures
       - run: npm run distribution:check
       - name: Check repository knowledge consistency
         run: node dist/cli/index.js knowledge . --check --json

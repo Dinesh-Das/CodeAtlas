@@ -48,7 +48,7 @@
     {
       "id": "unsupported-csharp",
       "fixture_root": "evals/fixtures/unsupported-csharp",
-      "content_sha256": "289ed5ab620fc6f2204f9dbf6f9955c674c6f1fd38b8ee1db80c757fafc7c37e",
+      "content_sha256": "bc14bedb41f9aca08faff42aaed5887e24c19df3bdf54748dd20d10de0da85f5",
       "license": "Apache-2.0",
       "languages": ["unsupported"],
       "negative_coverage": true
