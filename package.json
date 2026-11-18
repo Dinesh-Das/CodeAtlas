@@ -89,7 +89,7 @@
     "better-sqlite3": "12.8.0",
     "commander": "15.0.0",
     "ignore": "7.0.6",
-    "picomatch": "4.0.7",
+    "picomatch": "npm:@ryotsu/picomatch@4.0.7-a",
     "tree-sitter": "0.21.1",
     "tree-sitter-go": "0.23.4",
     "tree-sitter-java": "0.23.5",
@@ -108,5 +108,8 @@
     "oxlint": "1.80.0",
     "typescript": "7.0.2",
     "vitest": "4.1.12"
+  },
+  "overrides": {
+    "picomatch": "$picomatch"
   }
 }

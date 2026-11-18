@@ -47,6 +47,9 @@ All notable changes follow semantic versioning.
 
 ### Security
 
+- Pinned a patched Picomatch fork for CodeAtlas and its test tooling while upstream
+  [GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf) awaits a release.
+  Refreshed the Hono and Hono Node server entries in the lockfile.
 - Updated Zod to 4.6.7 and Vitest/coverage to 4.1.12, and refreshed affected transitive
   HTTP and Vite dependencies. The October 31, 2026 dependency audit reports no known
   vulnerabilities, including the Zod collection-exhaustion and body-parser decompression
