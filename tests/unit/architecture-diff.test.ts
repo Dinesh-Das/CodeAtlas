@@ -83,6 +83,16 @@ function relationship(id: string, source: string, target: string, type = "CALLS"
 }
 
 describe("architecture snapshot diff", () => {
+  it("finds cycles in dependency graphs deeper than the JavaScript call stack", () => {
+    const oldAtlas = atlas("old", []);
+    const newAtlas = atlas("new", []);
+    const ids = Array.from({ length: 15_000 }, (_, index) => `symbol:${String(index).padStart(5, "0")}`);
+    newAtlas.relationships = ids.map((id, index) =>
+      relationship(`edge:${index}`, id, ids[(index + 1) % ids.length]!));
+
+    expect(compareArchitecture(oldAtlas, newAtlas).cycles.added).toEqual([ids]);
+  });
+
   it("reports entrypoint additions and removals in the correct direction", () => {
     const result = compareArchitecture(
       atlas("old", ["endpoint:removed", "endpoint:retained"]),

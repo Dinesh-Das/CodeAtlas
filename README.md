@@ -258,9 +258,9 @@ returned by `search`.
 Set `CODEATLAS_MCP_LEGACY_TOOLS=1` during the 0.x compatibility window to expose the previous
 Answer Packet and canonical tool names alongside the four primary tools.
 
-MCP requests use watcher-backed freshness metadata and periodically reconcile the working tree.
-Invalidated caches incrementally repair the required structural, semantic, search, or architecture
-generation before answering.
+MCP requests reconcile the working tree before returning source-backed answers. CodeAtlas repairs
+stale structural, semantic, search, or architecture generations as needed. Advisory status can use
+a watcher-backed cache between reconciliations.
 
 ## Configuration
 
@@ -396,8 +396,9 @@ neighborhood. If the invalidation boundary cannot be proven complete, CodeAtlas 
 reconciliation. Structural, semantic, and search generations advance atomically; architecture is
 materialized separately with the generation it was derived from and repaired on demand when stale.
 
-The SQLite database stores structural metadata, hashes, and bounded derived facts, not complete
-source files or plaintext string literal values. CodeAtlas combines `.gitignore`, nested
+The SQLite index stores structural metadata, hashes, and derived facts. The cached architecture
+atlas also stores Git patches, which can include source text, string literals, and the complete
+contents of newly added text files. CodeAtlas combines `.gitignore`, nested
 `.gitignore`, `.codeatlasignore`, `.codeatlas.yml` exclusions, generated/vendor defaults, and
 secret-path rules. Symlinks or junctions that resolve outside the repository root are skipped.
 
@@ -406,7 +407,7 @@ has no telemetry upload, cloud database, or built-in model-provider transport. M
 returned context to their configured model provider; that behavior is controlled by the host and is
 outside CodeAtlas.
 
-Generated HTML, IR, snapshots, and agent context can contain bounded source excerpts. Protect them
+Generated HTML, IR, snapshots, and agent context can contain source excerpts and Git patches. Protect them
 with the same confidentiality as the source repository. See the [security policy](SECURITY.md).
 
 ## Architecture

@@ -20,6 +20,10 @@ export interface RepositoryInfo {
 export const FILESYSTEM_HEAD = "filesystem";
 export const FILESYSTEM_BRANCH = "filesystem";
 
+export async function resolveCommit(repositoryRoot: string, ref: string): Promise<string> {
+  return (await runGit(repositoryRoot, ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`])).trim();
+}
+
 export async function runGit(
   repositoryRoot: string,
   args: readonly string[],

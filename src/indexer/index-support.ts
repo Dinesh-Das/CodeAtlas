@@ -1,7 +1,8 @@
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { mapWithConcurrency } from "../core/async.js";
-import type { DiscoveredFile } from "../core/discovery.js";
+import { inspectRepositoryFile, type DiscoveredFile } from "../core/discovery.js";
+import type { IgnoreRules } from "../core/ignore.js";
 import {
   isLanguageEnabled,
   isSourceLanguage,
@@ -205,7 +206,7 @@ export async function discoverFromManifest(
   repositoryRoot: string,
   existing: ReadonlyMap<string, FileRecord>,
   changedPaths: ReadonlySet<string>,
-  ignoreRules: { ignores(relativePath: string, isDirectory?: boolean): boolean },
+  ignoreRules: IgnoreRules,
 ): Promise<DiscoveredFile[]> {
   const result = new Map<string, DiscoveredFile>();
   for (const previous of existing.values()) {
@@ -219,21 +220,8 @@ export async function discoverFromManifest(
     });
   }
   await mapWithConcurrency([...changedPaths], 32, async (relativePath) => {
-    if (ignoreRules.ignores(relativePath)) return;
-    const absolutePath = path.join(repositoryRoot, ...relativePath.split("/"));
-    try {
-      const metadata = await stat(absolutePath);
-      if (!metadata.isFile()) return;
-      result.set(relativePath, {
-        absolutePath,
-        relativePath,
-        sizeBytes: metadata.size,
-        mtimeMs: metadata.mtimeMs,
-        ctimeMs: metadata.ctimeMs,
-      });
-    } catch {
-      result.delete(relativePath);
-    }
+    const file = await inspectRepositoryFile(repositoryRoot, relativePath, ignoreRules);
+    if (file !== null) result.set(relativePath, file);
   });
   return [...result.values()].sort((left, right) => left.relativePath.localeCompare(right.relativePath));
 }

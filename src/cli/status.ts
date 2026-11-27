@@ -1,17 +1,15 @@
 import { mapWithConcurrency } from "../core/async.js";
 import { watch, type FSWatcher } from "node:fs";
 import path from "node:path";
-import { loadConfig, type CodeAtlasConfig } from "../core/config.js";
+import { indexConfigFingerprint, loadConfig, type CodeAtlasConfig } from "../core/config.js";
 import { discoverFiles } from "../core/discovery.js";
 import { CodeAtlasError } from "../core/errors.js";
 import {
   computeRepositoryFingerprint,
   computeWorktreeSignature,
-  type WorktreeSignature,
 } from "../core/freshness.js";
-import { hashFile, sha256 } from "../core/hashing.js";
+import { hashFile } from "../core/hashing.js";
 import { loadIgnoreRules } from "../core/ignore.js";
-import type { IgnoreRules } from "../core/ignore.js";
 import { workspaceExists, workspacePaths } from "../core/workspace.js";
 import { isWorkingTreeDirty } from "../git/diff.js";
 import { detectRepository, type RepositoryInfo } from "../git/repository.js";
@@ -59,7 +57,6 @@ export interface StatusResult {
   cacheInvalidated: boolean;
 }
 
-const fastIgnoreRules = new Map<string, IgnoreRules>();
 const FAST_RECONCILIATION_INTERVAL_MS = 30_000;
 
 interface FastStatusEntry {
@@ -67,7 +64,6 @@ interface FastStatusEntry {
   checkedAt: number;
   dirty: boolean;
   watchers: FSWatcher[];
-  worktree: WorktreeSignature;
 }
 
 const fastStatusEntries = new Map<string, FastStatusEntry>();
@@ -119,7 +115,6 @@ function createWatchers(
 function cacheFastStatus(
   startPath: string,
   status: StatusResult,
-  worktree: WorktreeSignature,
 ): void {
   const existing = fastStatusEntries.get(status.root);
   if (existing === undefined) {
@@ -128,7 +123,6 @@ function cacheFastStatus(
       checkedAt: Date.now(),
       dirty: false,
       watchers: [],
-      worktree,
     };
     entry.watchers = createWatchers(status.root, status.gitAvailable, entry);
     fastStatusEntries.set(status.root, entry);
@@ -136,7 +130,6 @@ function cacheFastStatus(
     existing.status = status;
     existing.checkedAt = Date.now();
     existing.dirty = false;
-    existing.worktree = worktree;
   }
   fastRootByStartPath.set(path.resolve(startPath), status.root);
   if (fastStatusEntries.size > 32) {
@@ -145,19 +138,7 @@ function cacheFastStatus(
   }
 }
 
-export function getFastIndexInputs(repositoryRoot: string): {
-  ignoreRules: IgnoreRules;
-  worktree: WorktreeSignature;
-} | null {
-  const entry = fastStatusEntries.get(repositoryRoot);
-  const ignoreRules = fastIgnoreRules.get(repositoryRoot);
-  return entry === undefined || ignoreRules === undefined
-    ? null
-    : { ignoreRules, worktree: entry.worktree };
-}
-
 export function clearFastStatusCache(repositoryRoot: string): void {
-  fastIgnoreRules.delete(repositoryRoot);
   const entry = fastStatusEntries.get(repositoryRoot);
   for (const watcher of entry?.watchers ?? []) watcher.close();
   fastStatusEntries.delete(repositoryRoot);
@@ -225,7 +206,7 @@ function readStoredStatus(
       .get(TREE_SITTER_VERSION) as number) === 0;
   const contractMatches = state.indexer_version === INDEXER_VERSION &&
     state.schema_version === String(SCHEMA_VERSION) &&
-    state.config_hash === sha256(JSON.stringify(config)) &&
+    state.config_hash === indexConfigFingerprint(config) &&
     parserContractMatches;
   const generations = generationsFromState(state);
   const structuralSynchronized =
@@ -309,21 +290,15 @@ export async function getFastStatus(
     };
   }
   const repository = await initializedRepository(startPath);
-  const config = await loadConfig(repository.root);
-  let ignoreRules = forceReconcile
-    ? undefined
-    : fastIgnoreRules.get(repository.root);
-  if (ignoreRules === undefined) {
-    ignoreRules = await loadIgnoreRules(repository.root);
-    if (!forceReconcile) fastIgnoreRules.set(repository.root, ignoreRules);
-  }
+  const [config, ignoreRules] = await Promise.all([loadConfig(repository.root), loadIgnoreRules(repository.root)]);
   const worktree = await computeWorktreeSignature(repository, ignoreRules, {
     bypassHashCache: forceReconcile,
   });
   const database = openDatabase(workspacePaths(repository.root).database, { readonly: true });
   try {
     const state = getRepositoryStates(database);
-    const matches = state.worktree_signature === worktree.signature;
+    const matches = state.worktree_signature === worktree.signature &&
+      state.ignore_rules_hash === ignoreRules.fingerprint;
     const status = readStoredStatus(
       database,
       repository,
@@ -334,7 +309,7 @@ export async function getFastStatus(
       matches,
     );
     status.cacheInvalidated = cacheWasInvalidated;
-    if (!forceReconcile) cacheFastStatus(startPath, status, worktree);
+    if (!forceReconcile) cacheFastStatus(startPath, status);
     return status;
   } finally {
     database.close();
@@ -347,25 +322,25 @@ export async function getStatus(startPath = process.cwd()): Promise<StatusResult
   const config = await loadConfig(repository.root);
   const ignoreRules = await loadIgnoreRules(repository.root);
   const discovered = await discoverFiles(repository.root, ignoreRules);
-  const database = openDatabase(workspacePaths(repository.root).database, { readonly: true });
-  const state = getRepositoryStates(database);
   const hashed = await mapWithConcurrency(discovered, 32, async (file) => ({
     relativePath: file.relativePath,
     contentHash: await hashFile(file.absolutePath),
   }));
   const current = await computeRepositoryFingerprint(repository, hashed, ignoreRules);
-  const dirty = repository.gitAvailable
-    ? await isWorkingTreeDirty(repository.root)
-    : state.dirty_fingerprint !== current.fingerprint;
+  const gitDirty = repository.gitAvailable ? await isWorkingTreeDirty(repository.root) : null;
+  const database = openDatabase(workspacePaths(repository.root).database, { readonly: true });
   try {
+    const state = getRepositoryStates(database);
+    const matches = state.dirty_fingerprint === current.fingerprint &&
+      state.ignore_rules_hash === ignoreRules.fingerprint;
     return readStoredStatus(
       database,
       repository,
       config,
       state,
       current.fingerprint,
-      dirty,
-      state.dirty_fingerprint === current.fingerprint,
+      gitDirty ?? !matches,
+      matches,
     );
   } finally {
     database.close();

@@ -10,7 +10,6 @@ import { runIndex, type IndexResult } from "../indexer/indexer.js";
 import { openDatabase } from "../storage/database.js";
 import {
   clearFastStatusCache,
-  getFastIndexInputs,
   getFastStatus,
   type StatusResult,
 } from "./status.js";
@@ -156,7 +155,6 @@ export async function indexRepository(
     }
     const freshnessMs = performance.now() - freshnessStartedAt;
     if (status.synchronized) return noChangeResult(status, startedAt, freshnessMs);
-    const fastInputs = getFastIndexInputs(status.root);
     const result = await runIndex({
       startPath: status.root,
       precomputedRepository: {
@@ -168,12 +166,6 @@ export async function indexRepository(
         branch: status.branch,
       },
       full: false,
-      ...(fastInputs === null
-        ? {}
-        : {
-            precomputedWorktree: fastInputs.worktree,
-            precomputedIgnoreRules: fastInputs.ignoreRules,
-          }),
       ...(options.onProgress === undefined ? {} : { onProgress: options.onProgress }),
     });
     clearFastStatusCache(status.root);

@@ -12,15 +12,14 @@ import {
   isPrimaryArchitectureScope,
 } from "../analysis/scope.js";
 import { mapWithConcurrency } from "../core/async.js";
-import { loadConfig } from "../core/config.js";
+import { indexConfigFingerprint, loadConfig } from "../core/config.js";
 import { discoverFiles } from "../core/discovery.js";
 import {
   computeWorktreeSignature,
   repositoryFingerprintFromWorktree,
-  type WorktreeSignature,
 } from "../core/freshness.js";
 import { hashFile, sha256 } from "../core/hashing.js";
-import { loadIgnoreRules, type IgnoreRules } from "../core/ignore.js";
+import { loadIgnoreRules } from "../core/ignore.js";
 import {
   IndexTelemetry,
   type IndexPhaseMetric,
@@ -130,10 +129,7 @@ export interface IndexOptions {
   /** Integration hook for verifying crash recovery after the structural commit boundary. */
   afterStructuralCommit?: () => void;
   onProgress?: (progress: IndexProgress) => void;
-  /** Reuses the already-authoritative fast freshness pass from indexRepository. */
   precomputedRepository?: RepositoryInfo;
-  precomputedWorktree?: WorktreeSignature;
-  precomputedIgnoreRules?: IgnoreRules;
 }
 
 export interface IndexResult {
@@ -195,12 +191,8 @@ export interface IndexResult {
 export async function runIndex(options: IndexOptions = {}): Promise<IndexResult> {
   const indexStartedAt = performance.now();
   const telemetry = new IndexTelemetry(options.onProgress);
-  const repository = options.precomputedRepository ?? await detectRepository(options.startPath);
+  let repository = options.precomputedRepository ?? await detectRepository(options.startPath);
   const paths = workspacePaths(repository.root);
-  telemetry.start("ignore_config_loading");
-  const config = await loadConfig(repository.root);
-  const ignoreRules = options.precomputedIgnoreRules ?? await loadIgnoreRules(repository.root);
-  telemetry.end("ignore_config_loading", { itemsProcessed: 1 });
   let waitingForLock = false;
   const releaseLock = await acquireIndexLock(repository.root, {
     onWait: () => {
@@ -214,6 +206,10 @@ export async function runIndex(options: IndexOptions = {}): Promise<IndexResult>
   if (waitingForLock) telemetry.end("index_lock_wait");
 
   try {
+    if (waitingForLock) repository = await detectRepository(repository.root);
+    telemetry.start("ignore_config_loading");
+    const [config, ignoreRules] = await Promise.all([loadConfig(repository.root), loadIgnoreRules(repository.root)]);
+    telemetry.end("ignore_config_loading", { itemsProcessed: 1 });
     let database: AtlasDatabase;
     try {
       database = openDatabase(paths.database);
@@ -232,27 +228,18 @@ export async function runIndex(options: IndexOptions = {}): Promise<IndexResult>
       const storedState = getRepositoryStates(database);
       const existing = new Map(listFiles(database).map((file) => [file.path, file]));
       const storedCommit = storedState.last_indexed_commit ?? null;
+      const indexerChanged = storedState.indexer_version !== INDEXER_VERSION;
       let gitFreshnessWorkMs = 0;
       let gitStartedAt = performance.now();
-      const gitStatePromise = repository.gitAvailable
-        ? detectGitState(
-            repository.root,
-            storedCommit,
-            repository.headCommit,
-            options.precomputedWorktree?.statusOutput,
-          )
-        : Promise.resolve<GitState>({
+      const worktree = await computeWorktreeSignature(repository, ignoreRules, { bypassHashCache: true });
+      const gitState: GitState = repository.gitAvailable
+        ? await detectGitState(repository.root, storedCommit, repository.headCommit, worktree.statusOutput)
+        : {
             dirty: false,
             historyConsistent: true,
             changes: [],
             renames: [],
-          });
-      const [gitState, worktree] = await Promise.all([
-        gitStatePromise,
-        options.precomputedWorktree === undefined
-          ? computeWorktreeSignature(repository, ignoreRules)
-          : Promise.resolve(options.precomputedWorktree),
-      ]);
+          };
       gitFreshnessWorkMs += performance.now() - gitStartedAt;
       const pathAliases = loadRenamePathAliases(database);
       let previousWorktreePaths: string[] = [];
@@ -282,7 +269,8 @@ export async function runIndex(options: IndexOptions = {}): Promise<IndexResult>
         options.full !== true &&
         existing.size > 0 &&
         storedState.schema_version === String(SCHEMA_VERSION) &&
-        storedState.indexer_version === INDEXER_VERSION &&
+        !indexerChanged &&
+        storedState.ignore_rules_hash === ignoreRules.fingerprint &&
         (storedRoot === null || storedRoot === repository.root) &&
         gitState.historyConsistent &&
         (gitChangedPaths.size > 0 || storedState.worktree_signature === worktree.signature);
@@ -316,6 +304,9 @@ export async function runIndex(options: IndexOptions = {}): Promise<IndexResult>
           const previous = existing.get(file.relativePath);
           const unchangedStat =
             previous !== undefined &&
+            !indexerChanged &&
+            options.full !== true &&
+            !gitChangedPaths.has(file.relativePath) &&
             previous.sizeBytes === file.sizeBytes &&
             previous.mtimeMs === file.mtimeMs &&
             previous.ctimeMs === file.ctimeMs;
@@ -327,9 +318,10 @@ export async function runIndex(options: IndexOptions = {}): Promise<IndexResult>
           } else {
             fingerprintCacheMisses += 1;
             const readStartedAt = performance.now();
-            if (contractAllowsManifest) {
-              initialContent = await readFile(file.absolutePath, "utf8");
-              contentHash = sha256(initialContent);
+            if (contractAllowsManifest && ((enabled && adapter !== null) || frameworkSupported || intentSupported)) {
+              const bytes = await readFile(file.absolutePath);
+              contentHash = sha256(bytes);
+              initialContent = bytes.toString("utf8");
             } else {
               contentHash = await hashFile(file.absolutePath);
             }
@@ -373,8 +365,7 @@ export async function runIndex(options: IndexOptions = {}): Promise<IndexResult>
       const currentByPath = new Map(
         candidates.map((candidate) => [candidate.relativePath, candidate]),
       );
-      const configHash = sha256(JSON.stringify(config));
-      const indexerChanged = getRepositoryState(database, "indexer_version") !== INDEXER_VERSION;
+      const configHash = indexConfigFingerprint(config);
       const schemaChanged =
         getRepositoryState(database, "schema_version") !== String(SCHEMA_VERSION);
       const parserChanged = [...existing.values()].some((previous) => {
@@ -1254,6 +1245,7 @@ export async function runIndex(options: IndexOptions = {}): Promise<IndexResult>
           git_available: String(repository.gitAvailable),
           dirty_fingerprint: fingerprint.fingerprint,
           worktree_signature: worktree.signature,
+          ignore_rules_hash: ignoreRules.fingerprint,
           worktree_changed_paths: JSON.stringify(worktree.changedPaths),
           config_hash: configHash,
           working_tree_dirty: String(worktree.dirty),

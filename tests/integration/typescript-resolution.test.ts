@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { initializeRepository } from "../../src/cli/init.js";
 import { workspacePaths } from "../../src/core/workspace.js";
 import { semanticCompilerInfo } from "../../src/graph/typescript-resolution.js";
@@ -8,6 +8,7 @@ import { createTestRepository, type TestRepository } from "../helpers/repository
 const repositories: TestRepository[] = [];
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await Promise.all(repositories.splice(0).map((repository) => repository.remove()));
 });
 
@@ -84,7 +85,7 @@ describe("project-aware TypeScript resolution", () => {
     }
   });
 
-  it("falls back when a target TypeScript package lacks the required compiler API", async () => {
+  it("uses the bundled compiler by default and validates opted-in repository compilers", async () => {
     const repository = await createTestRepository();
     repositories.push(repository);
     await repository.write(
@@ -96,6 +97,14 @@ describe("project-aware TypeScript resolution", () => {
       'module.exports = { version: "7.0.2" };\n',
     );
 
+    vi.stubEnv("CODEATLAS_TRUST_REPOSITORY_COMPILER", undefined);
+    expect(semanticCompilerInfo(repository.root)).toMatchObject({
+      source: "bundled",
+      resolvedPath: null,
+      fallbackReason: "repository_compiler_disabled",
+    });
+
+    vi.stubEnv("CODEATLAS_TRUST_REPOSITORY_COMPILER", "1");
     expect(semanticCompilerInfo(repository.root)).toMatchObject({
       source: "bundled",
       targetVersion: "7.0.2",

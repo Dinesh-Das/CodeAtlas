@@ -57,6 +57,17 @@ async function filesystemFixture(): Promise<string> {
 }
 
 describe("codeatlas build v2", () => {
+  it("builds an atlas before the first Git commit", async () => {
+    const root = await filesystemFixture();
+    await runGit(root, ["init"]);
+    await writeFile(path.join(root, "asset.dat"), Buffer.from([0x00, 0xff, 0xfe]));
+    const result = await buildRepository(root, { snapshot: false });
+    const atlas = JSON.parse(await readFile(path.join(result.currentDirectory, "atlas.json"), "utf8")) as Atlas;
+    expect(validateAtlas(atlas)).toEqual({ valid: true, errors: [] });
+    expect(atlas.git_changes).toContainEqual(expect.objectContaining({ file: "src/app.ts", status: "ADDED" }));
+    expect(atlas.git_changes).toContainEqual(expect.objectContaining({ file: "asset.dat", status: "ADDED", source_diff: "" }));
+  });
+
   it("creates a valid offline IR/HTML, flows, CFGs, impact, rules, and a snapshot", async () => {
     const root = await repositoryFixture();
     const first = await buildRepository(root);

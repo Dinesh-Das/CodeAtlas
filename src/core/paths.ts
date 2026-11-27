@@ -11,7 +11,7 @@ export function relativePath(root: string, absolutePath: string): string {
 
 export function isPathInside(root: string, candidate: string): boolean {
   const relative = path.relative(path.resolve(root), path.resolve(candidate));
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
 /** Resolve an existing path and reject symlink/junction escapes from the requested root. */

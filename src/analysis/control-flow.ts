@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { sha256 } from "../core/hashing.js";
+import { resolveExistingPathInside } from "../core/paths.js";
 import { createEvidenceId } from "../ir/evidence.js";
 import type {
   Atlas,
@@ -407,8 +408,10 @@ export async function buildControlFlowForSymbol(
   const trees = options.trees ?? new Map<string, SyntaxNode>();
   let source = files.get(symbol.file);
   if (source === undefined) {
+    const sourcePath = await resolveExistingPathInside(repositoryRoot, path.resolve(repositoryRoot, symbol.file));
+    if (sourcePath === null) return null;
     try {
-      source = await readFile(path.join(repositoryRoot, symbol.file), "utf8");
+      source = await readFile(sourcePath, "utf8");
     } catch {
       return null;
     }

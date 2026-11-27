@@ -3,7 +3,7 @@ import path from "node:path";
 import { buildRepository } from "../compiler/build.js";
 import type { Atlas } from "../ir/models.js";
 import { assertValidAtlas } from "../ir/validation.js";
-import { detectRepository, runGit } from "./repository.js";
+import { detectRepository, resolveCommit } from "./repository.js";
 import { withDetachedWorktree } from "./worktree.js";
 
 async function readBuiltAtlas(currentDirectory: string): Promise<Atlas> {
@@ -35,7 +35,9 @@ export async function buildAtlasAtGitHead(
     return readBuiltAtlas(build.currentDirectory);
   }
 
-  const resolvedHead = (await runGit(repository.root, ["rev-parse", head])).trim();
+  const resolvedHead = repository.headCommit === "unborn" && head === "HEAD"
+    ? repository.headCommit
+    : await resolveCommit(repository.root, head);
   if (resolvedHead === repository.headCommit) {
     const build = await buildRepository(repository.root, {
       gitBase: base,

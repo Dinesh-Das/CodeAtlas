@@ -22,7 +22,6 @@ export async function withDetachedWorktree<T>(
   } finally {
     if (registered) {
       await runGit(repositoryRoot, ["worktree", "remove", "--force", worktreeRoot], true);
-      await runGit(repositoryRoot, ["worktree", "prune"], true);
     }
     await rm(temporaryRoot, { recursive: true, force: true });
   }

@@ -1,8 +1,7 @@
 import type { RepositoryInfo } from "../git/repository.js";
 import { runGit } from "../git/repository.js";
-import { stat } from "node:fs/promises";
-import path from "node:path";
-import { discoverFiles } from "./discovery.js";
+import { mapWithConcurrency } from "./async.js";
+import { discoverFiles, inspectRepositoryFile, type DiscoveredFile } from "./discovery.js";
 import { hashFile, hashSortedEntries, sha256 } from "./hashing.js";
 import type { IgnoreRules } from "./ignore.js";
 import { toPosixPath } from "./paths.js";
@@ -47,26 +46,22 @@ function splitNullDelimited(output: string): string[] {
     .filter((entry) => entry.length > 0);
 }
 
-function assumeUnchangedPaths(output: string): string[] {
-  return output
-    .split("\0")
-    .flatMap((entry) => {
-      if (entry.length < 3 || entry[1] !== " ") return [];
-      const tab = entry.indexOf("\t");
-      return entry[0] === entry[0]?.toLowerCase()
-        ? [toPosixPath(tab < 0 ? entry.slice(2) : entry.slice(tab + 1))]
-        : [];
-    });
-}
-
-function stagedPaths(output: string): string[] {
-  return output
-    .split("\0")
-    .flatMap((entry) => {
-      const tab = entry.indexOf("\t");
-      return tab < 0 ? [] : [toPosixPath(entry.slice(tab + 1))];
-    })
-    .filter((entry) => entry.length > 0);
+function indexPaths(output: string, ignoreRules: IgnoreRules): { tracked: string[]; inspect: string[] } {
+  const tracked: string[] = [];
+  const inspect: string[] = [];
+  for (const entry of output.split("\0")) {
+    const tab = entry.indexOf("\t");
+    if (tab < 0) continue;
+    const file = toPosixPath(entry.slice(tab + 1));
+    if (file === "" || ignoreRules.ignores(file)) continue;
+    tracked.push(file);
+    const flag = entry[0];
+    // Git can omit these from status. Symlink content can change through its target.
+    if (flag === "S" || flag === flag?.toLowerCase() || entry.startsWith("120000 ", 2)) {
+      inspect.push(file);
+    }
+  }
+  return { tracked, inspect };
 }
 
 function porcelainPaths(output: string): {
@@ -92,23 +87,23 @@ function porcelainPaths(output: string): {
   return { changedPaths, untrackedPaths };
 }
 
-async function cachedFileHash(absolutePath: string, bypassCache = false): Promise<string> {
-  const metadata = await stat(absolutePath);
+async function cachedFileHash(file: DiscoveredFile, bypassCache = false): Promise<string> {
+  const { absolutePath, sizeBytes, mtimeMs, ctimeMs } = file;
   const cached = worktreeHashCache.get(absolutePath);
   if (
     !bypassCache &&
     cached !== undefined &&
-    cached.size === metadata.size &&
-    cached.mtimeMs === metadata.mtimeMs &&
-    cached.ctimeMs === metadata.ctimeMs
+    cached.size === sizeBytes &&
+    cached.mtimeMs === mtimeMs &&
+    cached.ctimeMs === ctimeMs
   ) {
     return cached.hash;
   }
   const hash = await hashFile(absolutePath);
   worktreeHashCache.set(absolutePath, {
-    size: metadata.size,
-    mtimeMs: metadata.mtimeMs,
-    ctimeMs: metadata.ctimeMs,
+    size: sizeBytes,
+    mtimeMs,
+    ctimeMs,
     hash,
   });
   if (worktreeHashCache.size > 10_000) {
@@ -129,12 +124,12 @@ export async function computeWorktreeSignature(
   if (!repository.gitAvailable) {
     const discovered = await discoverFiles(repository.root, ignoreRules);
     const trackedPaths = discovered.map((file) => file.relativePath);
-    const entries = await Promise.all(discovered.map(async (file) =>
+    const entries = await mapWithConcurrency(discovered, 32, async (file) =>
       `${file.relativePath}:${await cachedFileHash(
-        file.absolutePath,
+        file,
         options.bypassHashCache === true,
       )}`,
-    ));
+    );
     const indexHash = hashSortedEntries(trackedPaths);
     return {
       signature: sha256(
@@ -150,49 +145,32 @@ export async function computeWorktreeSignature(
     };
   }
 
-  // Git for Windows can transiently reject concurrent reads while another
-  // process replaces the index, so keep the complete-index reads sequential.
-  const statusOutput = await runGit(repository.root, [
-    "status",
-    "--porcelain=v1",
-    "-z",
-    "--untracked-files=all",
+  const [statusOutput, indexOutput] = await Promise.all([
+    // A freshness check must not refresh the on-disk index while ls-files reads it.
+    runGit(repository.root, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--renames"]),
+    runGit(repository.root, ["ls-files", "--stage", "-v", "-z"]),
   ]);
-  const indexOutput = await runGit(repository.root, ["ls-files", "--stage", "-v", "-z"]);
   const status = porcelainPaths(statusOutput);
+  const index = indexPaths(indexOutput, ignoreRules);
+  const dirtyPaths = status.changedPaths.filter((filePath) => !ignoreRules.ignores(filePath));
   const changedPaths = [...new Set([
-    ...status.changedPaths,
-    ...assumeUnchangedPaths(indexOutput),
-  ])]
-    .filter((filePath) => !ignoreRules.ignores(filePath))
-    .sort((left, right) => left.localeCompare(right));
-  const entries = await Promise.all(changedPaths.map(async (filePath) => {
-    const absolutePath = path.join(repository.root, ...filePath.split("/"));
-    try {
-      return `${filePath}:${await cachedFileHash(
-        absolutePath,
-        options.bypassHashCache === true,
-      )}`;
-    } catch {
-      return `${filePath}:__deleted__`;
-    }
-  }));
-  const trackedPaths = stagedPaths(indexOutput)
-    .filter((filePath) => !ignoreRules.ignores(filePath))
-    .sort((left, right) => left.localeCompare(right));
-  const untrackedPaths = status.untrackedPaths
-    .filter((filePath) => !ignoreRules.ignores(filePath))
-    .sort((left, right) => left.localeCompare(right));
+    ...dirtyPaths,
+    ...index.inspect,
+  ])].sort((left, right) => left.localeCompare(right));
+  const entries = await mapWithConcurrency(changedPaths, 32, async (filePath) => {
+    const file = await inspectRepositoryFile(repository.root, filePath, ignoreRules);
+    return `${filePath}:${file === null ? "__deleted__" : await cachedFileHash(file, options.bypassHashCache)}`;
+  });
   const indexHash = sha256(indexOutput);
   return {
     signature: sha256(
       `${repository.headCommit}|${indexHash}|${hashSortedEntries(entries)}`,
     ),
-    dirty: changedPaths.length > 0,
-    changedFiles: changedPaths.length,
+    dirty: dirtyPaths.length > 0,
+    changedFiles: dirtyPaths.length,
     changedPaths,
-    trackedPaths,
-    untrackedPaths,
+    trackedPaths: index.tracked,
+    untrackedPaths: status.untrackedPaths.filter((filePath) => !ignoreRules.ignores(filePath)),
     indexHash,
     statusOutput,
   };
