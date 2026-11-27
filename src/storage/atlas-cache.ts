@@ -130,25 +130,27 @@ function readSection<T>(database: AtlasDatabase, section: string): T[] {
 export function readAtlasRuntime(databasePath: string): Atlas | null {
   const database = openDatabase(databasePath, { readonly: true });
   try {
-    const metadata = database.prepare("SELECT payload_json FROM atlas_metadata WHERE id = 1").get() as
-      | { payload_json: string }
-      | undefined;
-    if (metadata === undefined) return null;
-    const manifest = JSON.parse(metadata.payload_json) as AtlasRuntimeManifest;
-    const sections = Object.fromEntries(ARRAY_SECTIONS.map((section) =>
-      [section, readSection(database, section)]
-    )) as unknown as Pick<Atlas, ArraySection>;
-    const impact = readSection<Atlas["impact"]>(database, "impact")[0];
-    if (impact === undefined) return null;
-    return {
-      schema_version: manifest.schema_version,
-      generator: manifest.generator,
-      project: manifest.project,
-      snapshot: manifest.snapshot,
-      statistics: manifest.statistics,
-      ...sections,
-      impact,
-    };
+    return database.transaction(() => {
+      const metadata = database.prepare("SELECT payload_json FROM atlas_metadata WHERE id = 1").get() as
+        | { payload_json: string }
+        | undefined;
+      if (metadata === undefined) return null;
+      const manifest = JSON.parse(metadata.payload_json) as AtlasRuntimeManifest;
+      const sections = Object.fromEntries(ARRAY_SECTIONS.map((section) =>
+        [section, readSection(database, section)]
+      )) as unknown as Pick<Atlas, ArraySection>;
+      const impact = readSection<Atlas["impact"]>(database, "impact")[0];
+      if (impact === undefined) return null;
+      return {
+        schema_version: manifest.schema_version,
+        generator: manifest.generator,
+        project: manifest.project,
+        snapshot: manifest.snapshot,
+        statistics: manifest.statistics,
+        ...sections,
+        impact,
+      };
+    })();
   } finally {
     database.close();
   }

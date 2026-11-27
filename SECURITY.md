@@ -14,14 +14,14 @@ real credentials and proprietary source from the report.
 CodeAtlas is local-first and performs no external telemetry, analytics, or source upload. The
 internal `IndexTelemetry` component is local performance instrumentation only: timing, cache, and
 memory measurements stay in-process or in repository-local build metadata and are never transmitted.
-CodeAtlas never indexes known secret-file paths and never stores complete source files. Repository
-files, comments, and documentation are untrusted input; source snippets exposed over MCP are always
-labeled `untrusted_repository_content`.
+CodeAtlas excludes known secret-file paths from the index. Repository files, comments, and
+documentation are untrusted input. Source snippets exposed over MCP are labeled
+`untrusted_repository_content`.
 
-`codeatlas build` writes local architecture artifacts that may include bounded source excerpts as
-evidence. `codeatlas.html`, `.codeatlas/current/`, `.codeatlas/snapshots/`, and generated agent
-context should be protected like the source repository and must not be published for a proprietary
-codebase without review.
+`codeatlas build` writes local architecture artifacts and caches an atlas in SQLite. These can
+include source excerpts and Git patches with plaintext literals or complete newly added text files.
+Protect `.codeatlas/`, `codeatlas.html`, and generated agent context like the source repository and
+review them before publishing.
 
 Core indexing, IR generation, HTML generation, snapshots, rules, review, and deterministic
 `codeatlas ask` retrieval make no network request. The CodeAtlas MCP server uses local stdio
@@ -63,7 +63,7 @@ CodeAtlas excludes the directory locally by default; in filesystem mode there is
 boundary. The database contains repository names, paths, symbol metadata, structural
 relationships, and bounded evidence metadata.
 
-When a compatible `typescript` package with the required compiler API is installed in the target
-repository, CodeAtlas loads that compiler to honor the repository's own resolution semantics.
-Analyze only repositories and installed dependencies you trust to execute locally; `codeatlas
-doctor` reports whether the repository or bundled compiler is active and why fallback occurred.
+CodeAtlas uses its bundled TypeScript compiler by default. Set
+`CODEATLAS_TRUST_REPOSITORY_COMPILER=1` to load a compatible `typescript` package from a trusted
+repository and use its compiler semantics. Only enable this option for installed dependencies you
+trust to execute locally. `codeatlas doctor` reports the active compiler and any fallback reason.

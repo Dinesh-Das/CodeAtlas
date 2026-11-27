@@ -3,7 +3,7 @@
   "targetVersion": "0.11.0",
   "releaseArtifact": {
     "codeAtlasVersion": "0.11.0-beta.1",
-    "packageSha256": "c5767e92f6f7135ae6f0217e9e7ba8f89e42aaa29169fbb2599ac248bb73de33",
+    "packageSha256": "b6a505d9c16d7ca32f0cd078e908340d26f344a2ce7bc586436bca44746734d7",
     "packedFileCount": 623
   },
   "providerEvaluation": null,

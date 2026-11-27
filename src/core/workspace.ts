@@ -70,8 +70,13 @@ export async function writeJsonAtomic(filePath: string, value: unknown): Promise
 export async function writeTextAtomic(filePath: string, value: string): Promise<void> {
   const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
   await mkdir(path.dirname(filePath), { recursive: true });
-  await writeFile(temporaryPath, value, "utf8");
-  await rename(temporaryPath, filePath);
+  try {
+    await writeFile(temporaryPath, value, "utf8");
+    await rename(temporaryPath, filePath);
+  } catch (error) {
+    await rm(temporaryPath, { force: true }).catch(() => undefined);
+    throw error;
+  }
 }
 
 interface LockContents {

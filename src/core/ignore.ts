@@ -3,6 +3,7 @@ import path from "node:path";
 import ignore, { type Ignore } from "ignore";
 import { runGit } from "../git/repository.js";
 import { loadV2Config } from "../rules/config.js";
+import { hashSortedEntries } from "./hashing.js";
 import { toPosixPath } from "./paths.js";
 
 const DEFAULT_IGNORES = [
@@ -46,62 +47,58 @@ async function readOptional(filePath: string): Promise<string> {
 }
 
 export interface IgnoreRules {
+  fingerprint: string;
   ignores(relativePath: string, isDirectory?: boolean): boolean;
 }
 
 export async function loadIgnoreRules(repositoryRoot: string): Promise<IgnoreRules> {
-  interface ScopedMatcher {
-    base: string;
-    matcher: Ignore;
-  }
-
-  const codeatlasignore = await readOptional(path.join(repositoryRoot, ".codeatlasignore"));
-  const v2Config = await loadV2Config(repositoryRoot);
+  const [codeatlasignore, v2Config] = await Promise.all([
+    readOptional(path.join(repositoryRoot, ".codeatlasignore")),
+    loadV2Config(repositoryRoot),
+  ]);
   const policyMatcher = ignore()
     .add(codeatlasignore)
     .add(v2Config.index.exclude)
     .add(DEFAULT_IGNORES)
     .add(SECRET_IGNORES);
-  const gitMatchers: ScopedMatcher[] = [];
+  const gitMatchers = new Map<string, Ignore>();
+  const ruleInputs = [JSON.stringify(["policy", codeatlasignore, v2Config.index.exclude, DEFAULT_IGNORES, SECRET_IGNORES])];
 
-  const rules: IgnoreRules = {
-    ignores(relativeFilePath: string, isDirectory = false): boolean {
-      const normalized = toPosixPath(relativeFilePath).replace(/^\.\//, "").replace(/\/$/u, "");
-      if (normalized === "") return false;
-      const candidate = isDirectory ? `${normalized}/` : normalized;
-      let ignored = false;
+  function ignores(relativeFilePath: string, isDirectory = false): boolean {
+    const normalized = toPosixPath(relativeFilePath).replace(/^\.\//, "").replace(/\/$/u, "");
+    if (normalized === "") return false;
+    const candidate = isDirectory ? `${normalized}/` : normalized;
+    if (policyMatcher.ignores(candidate)) return true;
 
-      for (const scoped of gitMatchers) {
-        if (scoped.base !== "" && normalized !== scoped.base && !normalized.startsWith(`${scoped.base}/`)) {
-          continue;
-        }
-        const scopedPath = scoped.base === "" ? candidate : candidate.slice(scoped.base.length + 1);
-        if (scopedPath === "") continue;
-        const result = scoped.matcher.test(scopedPath);
-        if (result.ignored) ignored = true;
-        if (result.unignored) ignored = false;
-      }
-
-      return ignored || policyMatcher.ignores(candidate);
-    },
-  };
+    // The nearest ancestor with an explicit rule wins. Sibling scopes cannot match.
+    for (let slash = normalized.lastIndexOf("/"); slash > 0; slash = normalized.lastIndexOf("/", slash - 1)) {
+      const result = gitMatchers.get(normalized.slice(0, slash))?.test(candidate.slice(slash + 1));
+      if (result?.ignored === true) return true;
+      if (result?.unignored === true) return false;
+    }
+    return gitMatchers.get("")?.ignores(candidate) ?? false;
+  }
 
   async function loadGitignoreTree(directory: string, base: string): Promise<void> {
-    const contents = await readOptional(path.join(directory, ".gitignore"));
-    if (contents.length > 0) gitMatchers.push({ base, matcher: ignore().add(contents) });
-
     const entries = await readdir(directory, { withFileTypes: true });
+    if (entries.some((entry) => entry.name === ".gitignore" && entry.isFile())) {
+      const contents = await readOptional(path.join(directory, ".gitignore"));
+      if (contents.length > 0) {
+        gitMatchers.set(base, ignore().add(contents));
+        ruleInputs.push(JSON.stringify(["gitignore", base, contents]));
+      }
+    }
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       const relative = base === "" ? entry.name : `${base}/${entry.name}`;
-      if (!rules.ignores(relative, true)) {
+      if (!ignores(relative, true)) {
         await loadGitignoreTree(path.join(directory, entry.name), relative);
       }
     }
   }
 
   await loadGitignoreTree(repositoryRoot, "");
-  return rules;
+  return { fingerprint: hashSortedEntries(ruleInputs), ignores };
 }
 
 function hasCodeAtlasRule(content: string): boolean {

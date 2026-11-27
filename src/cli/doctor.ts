@@ -119,7 +119,9 @@ export async function runDoctor(startPath = process.cwd()): Promise<DoctorCheck[
     "incompatible_version",
     "load_failed",
   ].includes(compiler.fallbackReason ?? "");
-  const compilerDetail = compiler.source === "repository"
+  const compilerDetail = compiler.fallbackReason === "repository_compiler_disabled"
+    ? `TypeScript ${compiler.version} bundled compiler active (repository compiler requires CODEATLAS_TRUST_REPOSITORY_COMPILER=1)`
+    : compiler.source === "repository"
     ? `TypeScript ${compiler.version} from the target repository`
     : compiler.fallbackReason === "incompatible_api"
       ? `TypeScript ${compiler.version} bundled semantic compiler active (target TypeScript ${compiler.targetVersion} does not expose the required compiler API)`

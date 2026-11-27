@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { CodeAtlasError } from "./errors.js";
+import { sha256 } from "./hashing.js";
 import { writeJsonAtomic } from "./workspace.js";
 
 export const configSchema = z
@@ -59,6 +60,14 @@ export const configSchema = z
   .strict();
 
 export type CodeAtlasConfig = z.infer<typeof configSchema>;
+
+export function trustsRepositoryCompiler(): boolean {
+  return process.env.CODEATLAS_TRUST_REPOSITORY_COMPILER === "1";
+}
+
+export function indexConfigFingerprint(config: CodeAtlasConfig): string {
+  return sha256(JSON.stringify({ config, repositoryCompiler: trustsRepositoryCompiler() }));
+}
 
 export const DEFAULT_CONFIG: CodeAtlasConfig = {
   version: 1,

@@ -2,6 +2,7 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { buildRepository } from "../compiler/build.js";
 import { getFastStatus, type StatusResult } from "../cli/status.js";
+import { mapWithConcurrency } from "../core/async.js";
 import { workspaceExists, workspacePaths } from "../core/workspace.js";
 import { detectRepository } from "../git/repository.js";
 import type { Atlas } from "../ir/models.js";
@@ -183,10 +184,10 @@ async function readBuiltAtlas(databasePath: string, repositoryRoot: string): Pro
   const atlas = readAtlasRuntime(databasePath);
   if (atlas === null) throw new Error("The SQLite architecture runtime was not persisted by the build.");
   const reader = new EvidenceExcerptReader(repositoryRoot);
-  atlas.evidence = await Promise.all(atlas.evidence.map(async (evidence) => {
+  atlas.evidence = await mapWithConcurrency(atlas.evidence, 32, async (evidence) => {
     const excerpt = await reader.read(evidence.file, evidence.start_line, evidence.end_line);
     return { ...evidence, excerpt: excerpt.excerpt, excerpt_status: excerpt.status };
-  }));
+  });
   assertValidAtlas(atlas);
   return atlas;
 }

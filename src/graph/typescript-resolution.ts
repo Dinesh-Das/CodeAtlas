@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import ts from "typescript-compiler";
+import { trustsRepositoryCompiler } from "../core/config.js";
 import type { UnresolvedReference } from "../parser/parser.js";
 import { isPathInside, toPosixPath } from "../core/paths.js";
 import { workspaceManifestPaths } from "../core/workspace-packages.js";
@@ -36,6 +37,7 @@ export interface SemanticCompilerInfo {
   resolvedPath: string | null;
   targetVersion: string | null;
   fallbackReason:
+    | "repository_compiler_disabled"
     | "not_installed"
     | "incompatible_version"
     | "incompatible_api"
@@ -73,6 +75,7 @@ function exposesRequiredCompilerApi(value: Partial<typeof ts>): value is typeof 
 }
 
 function selectTypeScriptCompiler(repositoryRoot: string): SelectedCompiler {
+  const trustRepository = trustsRepositoryCompiler();
   const bundled: SelectedCompiler = {
     compiler: ts,
     info: {
@@ -80,9 +83,10 @@ function selectTypeScriptCompiler(repositoryRoot: string): SelectedCompiler {
       source: "bundled",
       resolvedPath: null,
       targetVersion: null,
-      fallbackReason: "not_installed",
+      fallbackReason: trustRepository ? "not_installed" : "repository_compiler_disabled",
     },
   };
+  if (!trustRepository) return bundled;
   try {
     const repositoryRequire = createRequire(path.join(repositoryRoot, "package.json"));
     const resolvedPath = repositoryRequire.resolve("typescript");

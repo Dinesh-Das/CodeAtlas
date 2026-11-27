@@ -1,4 +1,4 @@
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rm, rmdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { initializeRepository } from "../../src/cli/init.js";
@@ -7,11 +7,22 @@ import { indexRepository } from "../../src/cli/index-command.js";
 import { clearFastStatusCache, getFastStatus, getStatus } from "../../src/cli/status.js";
 import { runIndex } from "../../src/indexer/indexer.js";
 import { ensureFreshIndex } from "../../src/mcp/freshness.js";
+import { hashFile } from "../../src/core/hashing.js";
 import { workspacePaths } from "../../src/core/workspace.js";
 import { openDatabase } from "../../src/storage/database.js";
+import { listFiles } from "../../src/storage/files.js";
 import { createTestRepository, type TestRepository } from "../helpers/repository.js";
 
 const repositories: TestRepository[] = [];
+
+function indexedFiles(root: string) {
+  const database = openDatabase(workspacePaths(root).database, { readonly: true });
+  try {
+    return listFiles(database);
+  } finally {
+    database.close();
+  }
+}
 
 afterEach(async () => {
   await Promise.all(repositories.splice(0).map((repository) => repository.remove()));
@@ -153,13 +164,70 @@ describe("Phase 4 incremental indexing", () => {
     await repository.git("add", ".");
     await repository.git("commit", "-m", "hash fixture");
     await initializeRepository(repository.root);
-    await repository.git("update-index", "--assume-unchanged", "src/hidden.ts");
+    for (const [flag, version] of [["assume-unchanged", 2], ["skip-worktree", 3]] as const) {
+      await repository.git("update-index", `--${flag}`, "src/hidden.ts");
+      await indexRepository(repository.root);
+      await repository.write("src/hidden.ts", `export const hidden = ${version};\n`);
+      await expect(getFastStatus(repository.root, { forceReconcile: true }))
+        .resolves.toMatchObject({ synchronized: false });
+      await expect(indexRepository(repository.root)).resolves.toMatchObject({ changedFiles: 1, modifiedFiles: 1 });
+      await expect(getStatus(repository.root)).resolves.toMatchObject({ synchronized: true });
+      await repository.git("update-index", `--no-${flag}`, "src/hidden.ts");
+    }
+  });
 
-    await repository.write("src/hidden.ts", "export const hidden = 2;\n");
-    await expect(getStatus(repository.root)).resolves.toMatchObject({ synchronized: false });
-    const result = await indexRepository(repository.root);
-    expect(result).toMatchObject({ changedFiles: 1, modifiedFiles: 1 });
+  it("reconciles unchanged files when index exclusion rules change", async () => {
+    const repository = await createTestRepository();
+    repositories.push(repository);
+    await repository.write("src/.gitignore", "generated/\n");
+    await repository.write("src/generated/table.py", "def table(): return 1\n");
+    await repository.write("src/local.py", "def local(): return 2\n");
+    await repository.git("add", "src/.gitignore", "src/local.py");
+    await repository.git("add", "-f", "src/generated/table.py");
+    await repository.git("commit", "-m", "index exclusions fixture");
+    await initializeRepository(repository.root);
+    expect(indexedFiles(repository.root).map((file) => file.path)).not.toContain("src/generated/table.py");
+
+    await repository.write("src/.gitignore", "");
+    await repository.write(".codeatlasignore", "src/local.py\n");
+    await indexRepository(repository.root);
+    expect(indexedFiles(repository.root).map((file) => file.path)).toContain("src/generated/table.py");
+    expect(indexedFiles(repository.root).map((file) => file.path)).not.toContain("src/local.py");
     await expect(getStatus(repository.root)).resolves.toMatchObject({ synchronized: true });
+  });
+
+  it("hashes the original bytes of incrementally indexed files", async () => {
+    const repository = await createTestRepository();
+    repositories.push(repository);
+    await repository.write("asset.dat", "old bytes");
+    await repository.git("add", ".");
+    await repository.git("commit", "-m", "binary fingerprint fixture");
+    await initializeRepository(repository.root);
+
+    const assetPath = path.join(repository.root, "asset.dat");
+    await writeFile(assetPath, Buffer.from([0x00, 0xff, 0xfe]));
+    await expect(indexRepository(repository.root)).resolves.toMatchObject({ modifiedFiles: 1 });
+    expect(indexedFiles(repository.root).find((file) => file.path === "asset.dat")?.contentHash)
+      .toBe(await hashFile(assetPath));
+    await expect(getStatus(repository.root)).resolves.toMatchObject({ synchronized: true });
+  });
+
+  it("drops indexed paths whose parent now resolves outside the repository", async () => {
+    const repository = await createTestRepository();
+    const other = await createTestRepository();
+    repositories.push(repository, other);
+    await repository.write("src/main.py", "def home(): return 1\n");
+    await other.write("main.py", "def other(): return 2\n");
+    await repository.git("add", ".");
+    await repository.git("commit", "-m", "source tree fixture");
+    await initializeRepository(repository.root);
+
+    const sourceDirectory = path.join(repository.root, "src");
+    await rm(path.join(sourceDirectory, "main.py"));
+    await rmdir(sourceDirectory);
+    await symlink(other.root, sourceDirectory, process.platform === "win32" ? "junction" : "dir");
+    await indexRepository(repository.root);
+    expect(indexedFiles(repository.root).map((file) => file.path)).not.toContain("src/main.py");
   });
 
   it("automatically rebuilds when indexed Git history is no longer ancestral", async () => {

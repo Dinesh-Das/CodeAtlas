@@ -8,7 +8,10 @@ interface SearchFrame {
   nextNeighbor: number;
 }
 
-function stronglyConnectedComponents(graph: FileGraph): string[][] {
+export function findCycleComponents(
+  nodes: Iterable<string>,
+  outgoing: ReadonlyMap<string, ReadonlySet<string>>,
+): string[][] {
   const indexByFile = new Map<string, number>();
   const lowLink = new Map<string, number>();
   const componentStack: string[] = [];
@@ -25,14 +28,14 @@ function stronglyConnectedComponents(graph: FileGraph): string[][] {
     return {
       filePath,
       parent,
-      neighbors: [...(graph.outgoing.get(filePath) ?? [])].sort((left, right) =>
+      neighbors: [...(outgoing.get(filePath) ?? [])].sort((left, right) =>
         left.localeCompare(right),
       ),
       nextNeighbor: 0,
     };
   };
 
-  for (const start of [...graph.fileNodes.keys()].sort((left, right) =>
+  for (const start of [...nodes].sort((left, right) =>
     left.localeCompare(right),
   )) {
     if (indexByFile.has(start)) continue;
@@ -69,7 +72,7 @@ function stronglyConnectedComponents(graph: FileGraph): string[][] {
         if (member === frame.filePath) break;
       }
       const selfCycle = component.length === 1 &&
-        graph.outgoing.get(component[0]!)?.has(component[0]!) === true;
+        outgoing.get(component[0]!)?.has(component[0]!) === true;
       if (component.length > 1 || selfCycle) {
         components.push(component.sort((left, right) => left.localeCompare(right)));
       }
@@ -82,7 +85,7 @@ export function findDependencyCycles(
   repositoryId: string,
   graph: FileGraph,
 ): ArchitectureFinding[] {
-  const components = stronglyConnectedComponents(graph);
+  const components = findCycleComponents(graph.fileNodes.keys(), graph.outgoing);
   const componentByFile = new Map<string, number>();
   const linksByComponent = components.map(() => [] as FileGraph["links"]);
   for (const [componentId, files] of components.entries()) {

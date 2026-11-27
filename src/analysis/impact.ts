@@ -60,27 +60,6 @@ export function isPotentialImpactRelationship(relationship: AtlasRelationship): 
   return !NON_IMPACT_EDGES.has(relationship.type) && !isDefiniteImpactRelationship(relationship);
 }
 
-function potentialEdgeMaps(relationships: readonly AtlasRelationship[]): {
-  forward: Map<string, AtlasRelationship[]>;
-  reverse: Map<string, AtlasRelationship[]>;
-} {
-  const forward = new Map<string, AtlasRelationship[]>();
-  const reverse = new Map<string, AtlasRelationship[]>();
-  for (const relationship of relationships) {
-    if (!isPotentialImpactRelationship(relationship)) continue;
-    const outgoing = forward.get(relationship.source) ?? [];
-    outgoing.push(relationship);
-    forward.set(relationship.source, outgoing);
-    const incoming = reverse.get(relationship.target) ?? [];
-    incoming.push(relationship);
-    reverse.set(relationship.target, incoming);
-  }
-  for (const edges of [...forward.values(), ...reverse.values()]) {
-    edges.sort((left, right) => right.confidence - left.confidence || left.id.localeCompare(right.id));
-  }
-  return { forward, reverse };
-}
-
 function allImpactEdgeMaps(relationships: readonly AtlasRelationship[]): {
   forward: Map<string, AtlasRelationship[]>;
   reverse: Map<string, AtlasRelationship[]>;
@@ -256,12 +235,33 @@ export function describeImpact(
   changedSymbolId: string,
   options: { depth?: number; limit?: number } = {},
 ): ImpactResult {
+  return createImpactDescriber(atlas)(changedSymbolId, options);
+}
+
+export function createImpactDescriber(atlas: Atlas): (
+  changedSymbolId: string,
+  options?: { depth?: number; limit?: number },
+) => ImpactResult {
+  const definite = edgeMaps(atlas.relationships);
+  const all = allImpactEdgeMaps(atlas.relationships);
+  const symbolById = new Map(atlas.symbols.map((symbol) => [symbol.id, symbol]));
+  const scoresBySymbol = new Map(atlas.impact.scores.map((score) => [score.symbol_id, score]));
+  return (changedSymbolId, options = {}) => describeIndexedImpact(
+    atlas, changedSymbolId, options, definite, all, symbolById, scoresBySymbol,
+  );
+}
+
+function describeIndexedImpact(
+  atlas: Atlas,
+  changedSymbolId: string,
+  options: { depth?: number; limit?: number },
+  { forward, reverse }: ReturnType<typeof edgeMaps>,
+  allImpact: ReturnType<typeof allImpactEdgeMaps>,
+  symbolById: ReadonlyMap<string, AtlasSymbol>,
+  scoresBySymbol: ReadonlyMap<string, ImpactScore>,
+): ImpactResult {
   const depth = Math.max(1, Math.min(options.depth ?? 8, 30));
   const limit = Math.max(1, Math.min(options.limit ?? 200, 2_000));
-  const { forward, reverse } = edgeMaps(atlas.relationships);
-  const potential = potentialEdgeMaps(atlas.relationships);
-  const allImpact = allImpactEdgeMaps(atlas.relationships);
-  const symbolById = new Map(atlas.symbols.map((symbol) => [symbol.id, symbol]));
   const paths = traverseImpact(reverse, changedSymbolId, depth, limit);
   const dependencyPaths = traverseDependencies(forward, changedSymbolId, depth, limit);
   const potentialPaths = traverseImpact(
@@ -299,9 +299,11 @@ export function describeImpact(
       .map((edge) => edge.source))],
     direct_dependents: [...new Set((reverse.get(changedSymbolId) ?? []).map((edge) => edge.source))],
     direct_dependencies: [...new Set((forward.get(changedSymbolId) ?? []).map((edge) => edge.target))],
-    potential_direct_dependents: [...new Set((potential.reverse.get(changedSymbolId) ?? [])
+    potential_direct_dependents: [...new Set((allImpact.reverse.get(changedSymbolId) ?? [])
+      .filter(isPotentialImpactRelationship)
       .map((edge) => edge.source))],
-    potential_direct_dependencies: [...new Set((potential.forward.get(changedSymbolId) ?? [])
+    potential_direct_dependencies: [...new Set((allImpact.forward.get(changedSymbolId) ?? [])
+      .filter(isPotentialImpactRelationship)
       .map((edge) => edge.target))],
     transitive_callers: [...new Set(paths.map((path) => path.impacted))],
     transitive_dependencies: [...new Set(dependencyPaths.map((path) => path.impacted))],
@@ -315,7 +317,7 @@ export function describeImpact(
     dependency_paths: dependencyPaths,
     potential_paths: potentialPaths,
     potential_dependency_paths: potentialDependencyPaths,
-    score: atlas.impact.scores.find((score) => score.symbol_id === changedSymbolId) ?? null,
+    score: scoresBySymbol.get(changedSymbolId) ?? null,
   };
 }
 

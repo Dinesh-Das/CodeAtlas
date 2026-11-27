@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
+import { mapWithConcurrency } from "../core/async.js";
 import { buildControlFlows } from "../analysis/control-flow.js";
 import { buildExecutionFlows } from "../analysis/flows.js";
 import { buildImpactIndex, createImpactAnalyzer } from "../analysis/impact.js";
@@ -21,7 +22,7 @@ import {
 import { exportAtlasBundle, exportAtlasData } from "../export/json.js";
 import { exportAtlasMarkdown, renderAtlasMarkdown } from "../export/markdown.js";
 import { detectGitState } from "../git/changes.js";
-import { detectRepository, runGit } from "../git/repository.js";
+import { detectRepository, resolveCommit, runGit } from "../git/repository.js";
 import { persistSnapshot, pruneSnapshots } from "../git/snapshots.js";
 import { exportAtlasMermaid } from "../export/mermaid.js";
 import { withDetachedWorktree } from "../git/worktree.js";
@@ -230,8 +231,8 @@ async function sourceDiffForChange(
   const paths = change.previousPath !== null && change.previousPath !== change.path
     ? [change.previousPath, change.path]
     : [change.path];
-  let diff = await runGit(repositoryRoot, [
-    "diff", "--unified=3", "--no-color", "--find-renames=50%", baseCommit, "--", ...paths,
+  let diff = baseCommit === "unborn" ? "" : await runGit(repositoryRoot, [
+    "diff", "--unified=3", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames=50%", baseCommit, "--", ...paths,
   ], true);
   if (diff.length === 0 && change.kind === "added") {
     try {
@@ -240,7 +241,9 @@ async function sourceDiffForChange(
         path.resolve(repositoryRoot, change.path),
       );
       if (sourcePath === null) return diff;
-      const body = await readFile(sourcePath, "utf8");
+      const bytes = await readFile(sourcePath);
+      if (bytes.includes(0)) return diff;
+      const body = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
       const lines = body.split(/\r?\n/u);
       diff = [
         "diff --git a/dev/null b/" + change.path,
@@ -277,13 +280,27 @@ async function mapGitChanges(
   changes: Awaited<ReturnType<typeof detectGitState>>["changes"],
   impact: ReturnType<typeof createImpactAnalyzer>,
 ): Promise<AtlasGitChange[]> {
+  if (changes.length === 0) return [];
   const excerptReader = new EvidenceExcerptReader(repositoryRoot);
-  return Promise.all(changes.map(async (change, index) => {
+  const evidenceIdsInAtlas = new Set(atlas.evidence.map((item) => item.id));
+  const groupByFile = (symbols: Atlas["symbols"]): Map<string, Atlas["symbols"]> => {
+    const groups = new Map<string, Atlas["symbols"]>();
+    for (const symbol of symbols) {
+      if (symbol.file === null) continue;
+      const group = groups.get(symbol.file) ?? [];
+      group.push(symbol);
+      groups.set(symbol.file, group);
+    }
+    return groups;
+  };
+  const currentByFile = groupByFile(atlas.symbols);
+  const previousByFile = previousAtlas === atlas ? currentByFile : groupByFile(previousAtlas.symbols);
+  return mapWithConcurrency(changes, 8, async (change, index) => {
     const sourceDiff = await sourceDiffForChange(repositoryRoot, baseCommit, change);
     const ranges = changedRanges(sourceDiff);
     const previousPath = change.previousPath ?? change.path;
-    const currentCandidates = atlas.symbols.filter((symbol) => symbol.file === change.path);
-    const previousCandidates = previousAtlas.symbols.filter((symbol) => symbol.file === previousPath);
+    const currentCandidates = currentByFile.get(change.path) ?? [];
+    const previousCandidates = previousByFile.get(previousPath) ?? [];
     const currentSymbols = change.kind === "added" || (change.kind === "renamed" && ranges.current.length === 0)
       ? currentCandidates
       : change.kind === "deleted" || ranges.current.length === 0
@@ -310,7 +327,8 @@ async function mapGitChanges(
         endColumn: 0,
       });
       evidenceIds.push(id);
-      if (!atlas.evidence.some((item) => item.id === id)) {
+      if (!evidenceIdsInAtlas.has(id)) {
+        evidenceIdsInAtlas.add(id);
         const excerpt = await excerptReader.read(change.path, range.start_line, range.end_line);
         atlas.evidence.push({
           id,
@@ -350,7 +368,7 @@ async function mapGitChanges(
       review_finding_ids: [],
       evidence_ids: evidenceIds,
     };
-  }));
+  });
 }
 
 export async function buildRepository(
@@ -423,13 +441,15 @@ export async function buildRepository(
   }
   if (index.repository.gitAvailable) {
     const requestedHead = options.gitHead ?? "HEAD";
-    headCommit = (await runGit(index.repository.root, ["rev-parse", requestedHead])).trim();
+    headCommit = index.repository.headCommit === "unborn" && requestedHead === "HEAD"
+      ? index.repository.headCommit
+      : await resolveCommit(index.repository.root, requestedHead);
     if (headCommit !== index.repository.headCommit) {
       throw new Error(`Git head ${requestedHead} (${headCommit}) is not the checked-out commit ${index.repository.headCommit}; check it out before building its architecture.`);
     }
-    baseCommit = options.gitBase === undefined
+    baseCommit = options.gitBase === undefined || (headCommit === "unborn" && options.gitBase === "HEAD")
       ? headCommit
-      : (await runGit(index.repository.root, ["rev-parse", options.gitBase])).trim();
+      : await resolveCommit(index.repository.root, options.gitBase);
     const gitState = await detectGitState(
       index.repository.root,
       baseCommit,
@@ -440,7 +460,7 @@ export async function buildRepository(
       !ignoreRules.ignores(change.path) &&
       (change.previousPath === null || !ignoreRules.ignores(change.previousPath)),
     );
-    const previousAtlas = relevantChanges.length === 0
+    const previousAtlas = relevantChanges.length === 0 || baseCommit === "unborn"
       ? atlas
       : await loadAtlasAtCommit(index.repository.root, baseCommit);
     atlas.git_changes = await mapGitChanges(

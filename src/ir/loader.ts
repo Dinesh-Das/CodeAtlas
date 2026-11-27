@@ -226,29 +226,31 @@ export async function loadAtlasFromDatabase(input: {
   headCommit: string;
   branch: string;
 }): Promise<Atlas> {
-  const state = repositoryState(input.database);
+  const { state, nodeRows, edgeRows, resolutionIssueRows } = input.database.transaction(() => ({
+    state: repositoryState(input.database),
+    nodeRows: input.database.prepare(
+      `SELECT id, kind, name, qualified_name, file_path, language,
+              start_line, start_column, end_line, end_column, signature, visibility,
+              content_hash, source_type, provenance_category, confidence, metadata_json
+       FROM nodes ORDER BY id`,
+    ).all() as NodeRow[],
+    edgeRows: input.database.prepare(
+      `SELECT id, source_node_id, target_node_id, edge_type, source_type,
+              provenance_category, confidence, file_path, line, metadata_json, owner_kind
+       FROM edges ORDER BY id`,
+    ).all() as EdgeRow[],
+    resolutionIssueRows: input.database.prepare(
+      `SELECT id, source_node_id, reference_kind, reference_name, reference_hash,
+              file_path, line, column_number, reason, candidate_node_ids_json, metadata_json
+       FROM resolution_issues ORDER BY file_path, line, column_number, id`,
+    ).all() as ResolutionIssueRow[],
+  }))();
   const dirty = state.working_tree_dirty === "true";
   const fingerprint = state.dirty_fingerprint ?? sha256(input.headCommit);
   const snapshotId = !input.gitAvailable || dirty || input.headCommit === "unborn"
     ? `worktree-${fingerprint.slice(0, 16)}`
     : input.headCommit;
   const createdAt = state.last_indexed_at ?? new Date(0).toISOString();
-  const nodeRows = input.database.prepare(
-    `SELECT id, kind, name, qualified_name, file_path, language,
-            start_line, start_column, end_line, end_column, signature, visibility,
-            content_hash, source_type, provenance_category, confidence, metadata_json
-     FROM nodes ORDER BY id`,
-  ).all() as NodeRow[];
-  const edgeRows = input.database.prepare(
-    `SELECT id, source_node_id, target_node_id, edge_type, source_type,
-            provenance_category, confidence, file_path, line, metadata_json, owner_kind
-     FROM edges ORDER BY id`,
-  ).all() as EdgeRow[];
-  const resolutionIssueRows = input.database.prepare(
-    `SELECT id, source_node_id, reference_kind, reference_name, reference_hash,
-            file_path, line, column_number, reason, candidate_node_ids_json, metadata_json
-     FROM resolution_issues ORDER BY file_path, line, column_number, id`,
-  ).all() as ResolutionIssueRow[];
   const nodeIds = new Set(nodeRows.map((row) => row.id));
   const fileContentHashes = new Map<string, string>();
   for (const row of nodeRows) {

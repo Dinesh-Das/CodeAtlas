@@ -1,3 +1,4 @@
+import { findCycleComponents } from "../analysis/cycles.js";
 import type { Atlas } from "../ir/models.js";
 
 export interface ArchitectureDiff {
@@ -112,60 +113,15 @@ function dependencyIds(atlas: Atlas): Set<string> {
 }
 
 function dependencyCycles(atlas: Atlas): Map<string, string[]> {
-  const outgoing = new Map<string, string[]>();
+  const outgoing = new Map<string, Set<string>>();
   for (const edge of atlas.relationships) {
     if (NON_DEPENDENCY_EDGE_TYPES.has(edge.type)) continue;
-    const targets = outgoing.get(edge.source) ?? [];
-    targets.push(edge.target);
+    const targets = outgoing.get(edge.source) ?? new Set<string>();
+    targets.add(edge.target);
     outgoing.set(edge.source, targets);
   }
-  for (const targets of outgoing.values()) targets.sort((left, right) => left.localeCompare(right));
-
-  let nextIndex = 0;
-  const indexes = new Map<string, number>();
-  const lowLinks = new Map<string, number>();
-  const stack: string[] = [];
-  const onStack = new Set<string>();
-  const cycles = new Map<string, string[]>();
-
-  const visit = (id: string): void => {
-    indexes.set(id, nextIndex);
-    lowLinks.set(id, nextIndex);
-    nextIndex += 1;
-    stack.push(id);
-    onStack.add(id);
-
-    for (const target of outgoing.get(id) ?? []) {
-      if (!indexes.has(target)) {
-        visit(target);
-        lowLinks.set(id, Math.min(lowLinks.get(id)!, lowLinks.get(target)!));
-      } else if (onStack.has(target)) {
-        lowLinks.set(id, Math.min(lowLinks.get(id)!, indexes.get(target)!));
-      }
-    }
-
-    if (lowLinks.get(id) !== indexes.get(id)) return;
-    const component: string[] = [];
-    while (stack.length > 0) {
-      const member = stack.pop()!;
-      onStack.delete(member);
-      component.push(member);
-      if (member === id) break;
-    }
-    component.sort((left, right) => left.localeCompare(right));
-    const selfCycle = component.length === 1 && (outgoing.get(component[0]!) ?? []).includes(component[0]!);
-    if (component.length > 1 || selfCycle) cycles.set(component.join("\0"), component);
-  };
-
-  const nodeIds = new Set<string>();
-  for (const [source, targets] of outgoing) {
-    nodeIds.add(source);
-    for (const target of targets) nodeIds.add(target);
-  }
-  for (const id of [...nodeIds].sort((left, right) => left.localeCompare(right))) {
-    if (!indexes.has(id)) visit(id);
-  }
-  return cycles;
+  return new Map(findCycleComponents(outgoing.keys(), outgoing)
+    .map((component) => [component.join("\0"), component]));
 }
 
 function centralityChanges(oldAtlas: Atlas, newAtlas: Atlas): ArchitectureDiff["centrality"]["changed"] {

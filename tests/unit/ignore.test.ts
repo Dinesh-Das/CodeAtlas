@@ -73,6 +73,17 @@ describe("ignore handling", () => {
     expect(exclude).toContain(".codeatlas/\n");
   });
 
+  it("applies nested overrides only in their own directory tree", async () => {
+    const root = await createRoot();
+    await write(root, ".gitignore", "*.txt\n");
+    await write(root, "docs/.gitignore", "!keep.txt\n");
+    await write(root, "docs/internal/.gitignore", "keep.txt\n");
+    const rules = await loadIgnoreRules(root);
+    expect(rules.ignores("docs/keep.txt")).toBe(false);
+    expect(rules.ignores("docs/internal/keep.txt")).toBe(true);
+    expect(rules.ignores("other/keep.txt")).toBe(true);
+  });
+
   it("only edits .gitignore when shared mode is explicit", async () => {
     const root = await createRoot();
     await write(root, ".gitignore", "dist/");

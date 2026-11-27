@@ -1,4 +1,4 @@
-import { describeImpact } from "../analysis/impact.js";
+import { createImpactDescriber } from "../analysis/impact.js";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import picomatch from "picomatch";
@@ -551,10 +551,11 @@ export function compileChangeContextFromAtlas(
   const potentialPaths: ChangeContextPath[] = [];
   const candidates: ChangeCandidate[] = [];
   const relevantIds = new Set<string>();
+  const describeImpact = selectedSymbols.length === 0 ? null : createImpactDescriber(atlas);
   for (const { symbol, ranked: ranking } of selectedSymbols) {
     const reference = symbolRef(symbol);
-    if (reference === null) continue;
-    const impact = describeImpact(atlas, symbol.id, { depth: 4, limit: 30 });
+    if (reference === null || describeImpact === null) continue;
+    const impact = describeImpact(symbol.id, { depth: 4, limit: 30 });
     const verified = [...impact.paths, ...impact.dependency_paths].map(contextPath).slice(0, 5);
     const potential = [
       ...(impact.potential_paths ?? []),
