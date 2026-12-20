@@ -10,8 +10,8 @@ import { initializeRepository } from "../cli/init.js";
 import { loadConfig } from "../core/config.js";
 import { CodeAtlasError } from "../core/errors.js";
 import { createEvidenceId, EvidenceExcerptReader } from "../ir/evidence.js";
-import { loadIgnoreRules } from "../core/ignore.js";
-import { resolveExistingPathInside } from "../core/paths.js";
+import { loadIgnoreRules, type IgnoreRules } from "../core/ignore.js";
+import { relativePath, resolveExistingPathInside } from "../core/paths.js";
 import { workspaceExists, workspacePaths, writeJsonAtomic, writeTextAtomic } from "../core/workspace.js";
 import {
   estimateAtlasHtmlSize,
@@ -227,12 +227,13 @@ async function sourceDiffForChange(
   repositoryRoot: string,
   baseCommit: string,
   change: Awaited<ReturnType<typeof detectGitState>>["changes"][number],
+  ignoreRules: IgnoreRules,
 ): Promise<string> {
   const paths = change.previousPath !== null && change.previousPath !== change.path
     ? [change.previousPath, change.path]
     : [change.path];
   let diff = baseCommit === "unborn" ? "" : await runGit(repositoryRoot, [
-    "diff", "--unified=3", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames=50%", baseCommit, "--", ...paths,
+    "--literal-pathspecs", "diff", "--unified=3", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames=50%", baseCommit, "--", ...paths,
   ], true);
   if (diff.length === 0 && change.kind === "added") {
     try {
@@ -240,7 +241,7 @@ async function sourceDiffForChange(
         repositoryRoot,
         path.resolve(repositoryRoot, change.path),
       );
-      if (sourcePath === null) return diff;
+      if (sourcePath === null || ignoreRules.ignores(relativePath(repositoryRoot, sourcePath))) return diff;
       const bytes = await readFile(sourcePath);
       if (bytes.includes(0)) return diff;
       const body = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -279,6 +280,7 @@ async function mapGitChanges(
   baseCommit: string,
   changes: Awaited<ReturnType<typeof detectGitState>>["changes"],
   impact: ReturnType<typeof createImpactAnalyzer>,
+  ignoreRules: IgnoreRules,
 ): Promise<AtlasGitChange[]> {
   if (changes.length === 0) return [];
   const excerptReader = new EvidenceExcerptReader(repositoryRoot);
@@ -296,7 +298,7 @@ async function mapGitChanges(
   const currentByFile = groupByFile(atlas.symbols);
   const previousByFile = previousAtlas === atlas ? currentByFile : groupByFile(previousAtlas.symbols);
   return mapWithConcurrency(changes, 8, async (change, index) => {
-    const sourceDiff = await sourceDiffForChange(repositoryRoot, baseCommit, change);
+    const sourceDiff = await sourceDiffForChange(repositoryRoot, baseCommit, change, ignoreRules);
     const ranges = changedRanges(sourceDiff);
     const previousPath = change.previousPath ?? change.path;
     const currentCandidates = currentByFile.get(change.path) ?? [];
@@ -344,7 +346,7 @@ async function mapGitChanges(
           excerpt: excerpt.excerpt,
           excerpt_status: excerpt.status,
           content_hash: null,
-          file_content_hash: currentCandidates.find((symbol) => symbol.content_hash !== null)?.content_hash ?? null,
+          file_content_hash: currentCandidates.find((symbol) => symbol.kind === "file")?.content_hash ?? null,
           range_content_hash: null,
         });
       }
@@ -470,6 +472,7 @@ export async function buildRepository(
       baseCommit,
       relevantChanges,
       analyzeImpact,
+      ignoreRules,
     );
   } else {
     atlas.git_changes = [];
@@ -544,7 +547,10 @@ export async function buildRepository(
   const mermaidPath = path.join(index.repository.root, "CODEATLAS.mmd");
   let htmlExportMs = 0;
   if (artifactMode === "query") {
-    await writeTextAtomic(path.join(compiledDirectory, "atlas.json"), serializeAtlas(atlas));
+    await writeTextAtomic(path.join(compiledDirectory, "atlas.json"), serializeAtlas({
+      ...atlas,
+      git_changes: atlas.git_changes.map((change) => ({ ...change, source_diff: "" })),
+    }));
   } else {
     await exportAtlasData(atlas, paths.current);
     const knowledge = buildKnowledgeReport(atlas, v2Config);

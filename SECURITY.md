@@ -18,8 +18,10 @@ CodeAtlas excludes known secret-file paths from the index. Repository files, com
 documentation are untrusted input. Source snippets exposed over MCP are labeled
 `untrusted_repository_content`.
 
-`codeatlas build` writes local architecture artifacts and caches an atlas in SQLite. These can
-include source excerpts and Git patches with plaintext literals or complete newly added text files.
+`codeatlas build` writes local exports and snapshots that can include source excerpts and Git
+patches with plaintext literals or complete newly added text files. New SQLite atlas records,
+query-only exports, and MCP change and snapshot responses leave `source_diff` empty. Older
+builds and backups may retain patches. Search text and evidence can still contain source.
 Protect `.codeatlas/`, `codeatlas.html`, and generated agent context like the source repository and
 review them before publishing.
 
@@ -46,6 +48,11 @@ published in a second atomic transaction carrying the structural generation it d
 mode therefore lets readers see either the prior committed graph or a generation-labeled partial
 state, never partially written rows; freshness gates require the generation appropriate to each
 query and repair stale derived materialization when needed.
+
+SQLite projections check their expected index generation inside each read transaction.
+When a concurrent update invalidates a projection or source bytes disagree with the indexed
+file hash, canonical tools can return `stale_generation` or `stale_evidence`. Retry without
+a cursor. These checks do not lock the working tree during a request.
 
 Framework adapters do not persist route or database-table string literal values. They retain
 only cryptographic hashes alongside methods, structural identifiers, relationships, and source

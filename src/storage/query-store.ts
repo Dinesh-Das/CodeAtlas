@@ -1,4 +1,5 @@
-import { openDatabase } from "./database.js";
+import { assertRuntimeGeneration, type AtlasRuntimeManifest } from "./atlas-cache.js";
+import { openDatabase, type AtlasDatabase } from "./database.js";
 import { createEvidenceId } from "../ir/evidence.js";
 import type {
   AtlasControlFlow,
@@ -269,7 +270,33 @@ export class SqliteQueryStore implements QueryStore {
   private byteCount = 0;
   private queryElapsedMs = 0;
 
-  constructor(private readonly databasePath: string) {}
+  constructor(
+    private readonly databasePath: string,
+    private readonly expected?: AtlasRuntimeManifest,
+  ) {}
+
+  private assertCurrent(database: AtlasDatabase): void {
+    const expected = this.expected;
+    if (!expected) return;
+    const row = database.prepare("SELECT payload_json FROM atlas_metadata WHERE id = 1").get() as
+      { payload_json: string } | undefined;
+    const actual = row ? JSON.parse(row.payload_json) as AtlasRuntimeManifest : null;
+    assertRuntimeGeneration(database, expected, actual);
+  }
+
+  private openSnapshot(): AtlasDatabase {
+    const database = openDatabase(this.databasePath, { readonly: true });
+    try {
+      // Pin the generation check and all statements in this projection to one WAL snapshot.
+      // Closing the per-call read handle ends the transaction, including on early returns.
+      database.exec("BEGIN");
+      this.assertCurrent(database);
+      return database;
+    } catch (error) {
+      database.close();
+      throw error;
+    }
+  }
 
   private record<T>(startedAt: number, rows: readonly T[]): void {
     this.queryCount += 1;
@@ -289,7 +316,7 @@ export class SqliteQueryStore implements QueryStore {
 
   searchSymbols(query: string, limit: number): SymbolCandidateProjection {
     const requested = Math.max(1, Math.min(10_000, limit));
-    const database = openDatabase(this.databasePath, { readonly: true });
+    const database = this.openSnapshot();
     const startedAt = performance.now();
     try {
       const basic = searchNodeCandidates(database, query, requested + 1);
@@ -344,7 +371,7 @@ export class SqliteQueryStore implements QueryStore {
     const requested = Math.max(1, Math.min(10_000, limit));
     const selectedIds = [...new Set(ids)].slice(0, requested + 1);
     if (selectedIds.length === 0) return { items: [], truncated: false };
-    const database = openDatabase(this.databasePath, { readonly: true });
+    const database = this.openSnapshot();
     const startedAt = performance.now();
     try {
       const values = new Map<string, AtlasSymbol>();
@@ -370,7 +397,7 @@ export class SqliteQueryStore implements QueryStore {
     const requested = Math.max(1, Math.min(10_000, limit));
     const selectedFiles = [...new Set(files.map((file) => file.replaceAll("\\", "/")))];
     if (selectedFiles.length === 0) return { items: [], truncated: false };
-    const database = openDatabase(this.databasePath, { readonly: true });
+    const database = this.openSnapshot();
     const startedAt = performance.now();
     try {
       const ids = database.prepare(
@@ -397,7 +424,7 @@ export class SqliteQueryStore implements QueryStore {
     const requested = Math.max(1, Math.min(10_000, limit));
     const selectedIds = [...new Set(symbolIds)];
     if (selectedIds.length === 0) return { items: [], truncated: false };
-    const database = openDatabase(this.databasePath, { readonly: true });
+    const database = this.openSnapshot();
     const startedAt = performance.now();
     try {
       const ids = database.prepare(
@@ -420,7 +447,7 @@ export class SqliteQueryStore implements QueryStore {
   }
 
   getResolutionIssueSummary(): { total: number; byReason: Record<string, number> } {
-    const database = openDatabase(this.databasePath, { readonly: true });
+    const database = this.openSnapshot();
     const startedAt = performance.now();
     try {
       const rows = database.prepare(
@@ -443,7 +470,7 @@ export class SqliteQueryStore implements QueryStore {
     const requested = Math.max(1, Math.min(10_000, limit));
     const selectedIds = [...new Set(entrypointIds)];
     if (selectedIds.length === 0) return { items: [], truncated: false };
-    const database = openDatabase(this.databasePath, { readonly: true });
+    const database = this.openSnapshot();
     const startedAt = performance.now();
     try {
       const rows = database.prepare(
@@ -464,7 +491,7 @@ export class SqliteQueryStore implements QueryStore {
     const requested = Math.max(1, Math.min(10_000, limit));
     const selectedFiles = [...new Set(files.map((file) => file.replaceAll("\\", "/")))];
     if (selectedFiles.length === 0) return { items: [], truncated: false };
-    const database = openDatabase(this.databasePath, { readonly: true });
+    const database = this.openSnapshot();
     const startedAt = performance.now();
     try {
       const rows = database.prepare(
@@ -484,7 +511,7 @@ export class SqliteQueryStore implements QueryStore {
   getSection<T>(section: string, limit: number, offset = 0): BoundedProjection<T> {
     const requested = Math.max(1, Math.min(10_000, limit));
     const safeOffset = Math.max(0, Math.floor(offset));
-    const database = openDatabase(this.databasePath, { readonly: true });
+    const database = this.openSnapshot();
     const startedAt = performance.now();
     try {
       const rows = database.prepare(
@@ -503,7 +530,7 @@ export class SqliteQueryStore implements QueryStore {
     const requested = Math.max(1, Math.min(10_000, limit));
     const selectedIds = [...new Set(ids)].slice(0, requested + 1);
     if (selectedIds.length === 0) return { items: [], truncated: false };
-    const database = openDatabase(this.databasePath, { readonly: true });
+    const database = this.openSnapshot();
     const startedAt = performance.now();
     try {
       const values = new Map<string, T>();
@@ -528,6 +555,7 @@ export class SqliteQueryStore implements QueryStore {
     const database = openDatabase(this.databasePath);
     try {
       database.transaction(() => {
+        this.assertCurrent(database);
         database.prepare(
           `INSERT INTO atlas_sections(section, ordinal, item_id, payload_json)
            VALUES ('control_flows',
@@ -566,7 +594,7 @@ export class SqliteQueryStore implements QueryStore {
             "UPDATE atlas_metadata SET payload_json = ?, updated_at = ? WHERE id = 1",
           ).run(JSON.stringify(manifest), new Date().toISOString());
         }
-      })();
+      }).immediate();
     } finally {
       database.close();
     }
@@ -574,7 +602,7 @@ export class SqliteQueryStore implements QueryStore {
 
   queryProjection(request: QueryProjectionRequest): QueryProjection {
     const limit = Math.max(1, Math.min(10_000, request.limit));
-    const database = openDatabase(this.databasePath, { readonly: true });
+    const database = this.openSnapshot();
     const startedAt = performance.now();
     try {
       const result = {

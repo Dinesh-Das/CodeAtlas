@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { CodeAtlasError } from "../core/errors.js";
 import { sha256 } from "../core/hashing.js";
 import { resolveExistingPathInside } from "../core/paths.js";
 import type { AtlasEvidence } from "./models.js";
@@ -35,6 +36,7 @@ export function createEvidenceId(input: {
 }
 
 export class EvidenceExcerptReader {
+  private readonly hashes = new Map<string, string>();
   private readonly linesByFile = new Map<string, string[] | null>();
   private readonly pendingLinesByFile = new Map<string, Promise<string[] | null>>();
 
@@ -56,7 +58,9 @@ export class EvidenceExcerptReader {
         );
         if (absolutePath === null) return null;
         try {
-          return (await readFile(absolutePath, "utf8")).split(/\r?\n/u);
+          const bytes = await readFile(absolutePath);
+          this.hashes.set(file, sha256(bytes));
+          return bytes.toString("utf8").split(/\r?\n/u);
         } catch {
           return null;
         }
@@ -72,9 +76,16 @@ export class EvidenceExcerptReader {
     }
   }
 
-  async read(file: string, startLine: number, endLine: number): Promise<EvidenceExcerpt> {
+  async read(file: string, startLine: number, endLine: number, expectedHash?: string | null): Promise<EvidenceExcerpt> {
     const lines = await this.loadLines(file);
     if (lines === null) return { excerpt: null, status: "unavailable" };
+    if (expectedHash != null && this.hashes.get(file) !== expectedHash) {
+      throw new CodeAtlasError("Source changed after indexing. Retry the request.", {
+        code: "stale_evidence",
+        recoverable: true,
+        nextActions: ["Retry the request to refresh source evidence."],
+      });
+    }
     const first = Math.max(0, startLine - 1);
     const last = Math.min(lines.length, Math.max(startLine, endLine), first + this.maxLines);
     const value = lines.slice(first, last).join("\n").trimEnd();

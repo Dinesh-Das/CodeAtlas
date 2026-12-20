@@ -3,6 +3,8 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 const execFile = promisify(execFileCallback);
 const repositoryRoot = process.cwd();
@@ -184,6 +186,30 @@ try {
     throw new Error("Installed CLI did not produce a relevant, production-scoped architecture answer.");
   }
   await execute("setup", "--all", "--dry-run", fixtureRoot);
+  progress("Querying the installed MCP server over stdio");
+  const client = new Client({ name: "codeatlas-package-smoke", version: packageMetadata.version });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [
+      path.join(fixtureRoot, "node_modules", packageMetadata.name, packageMetadata.bin.codeatlas),
+      "mcp", fixtureRoot,
+    ],
+    cwd: fixtureRoot,
+  });
+  try {
+    await client.connect(transport);
+    const search = await client.callTool({ name: "search", arguments: { query: "checkout", limit: 5 } });
+    const target = search.structuredContent?.results?.find((symbol) =>
+      symbol.name === "checkout" && symbol.file === "src/checkout.ts");
+    if (search.isError || !target?.id) throw new Error("Installed MCP search missed the fixture symbol.");
+    const proof = await client.callTool({ name: "get_evidence", arguments: { target: target.id } });
+    if (proof.isError || !proof.structuredContent?.evidence?.some((item) =>
+      item.file === "src/checkout.ts" && item.excerpt?.includes("function checkout"))) {
+      throw new Error("Installed MCP server could not retrieve evidence for a search result.");
+    }
+  } finally {
+    await client.close();
+  }
   const { stdout: reportOutput } = await execute("report", fixtureRoot);
   const report = JSON.parse(reportOutput);
   if (

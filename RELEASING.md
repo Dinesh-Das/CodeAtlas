@@ -43,9 +43,11 @@ owned by an unrelated project. The installed executable is still `codeatlas`.
    CodeAtlas itself or a development
    fixture as an independent repository.
    Maintainers can run the same operation from **Actions → Stable Release Evidence**. Select an
-   independent HTTPS repository, immutable branch/tag, unique audit ID, and runner; the pinned,
-   least-privilege workflow uploads the validated JSON record for review. Use all three runners
-   across the evidence set and never execute the target repository's install scripts.
+   independent HTTPS repository, Git ref, unique audit ID, and runner. To renew the entire
+   matrix, enable `refresh_pins` instead. This uses the exact commits and operating systems in
+   `release-evidence.json`. Review each successful job's JSON artifact and replace the matching
+   record by ID. Preserve the previous results in Git history. Use all three runners across
+   the evidence set and never execute the target repository's install scripts.
    The publishable tarball intentionally contains runtime output, public declarations, consumer
    documentation, security guidance, changelog, license, and examples only. Maintainer-only files
    such as `RELEASING.md`, `CODE_OF_CONDUCT.md`, and `ROADMAP.md` remain in GitHub and must not be

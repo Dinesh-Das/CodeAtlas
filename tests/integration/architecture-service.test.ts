@@ -5,7 +5,8 @@ import { buildRepository } from "../../src/compiler/build.js";
 import { findSymbols, loadCurrentAtlas } from "../../src/cli/v2-query.js";
 import { clearFastStatusCache, getStatus } from "../../src/cli/status.js";
 import { workspaceExists } from "../../src/core/workspace.js";
-import { controlFlowIr, evidenceIr, findSymbolIr, irResult } from "../../src/mcp/ir-tools.js";
+import { changesIr, controlFlowIr, evidenceIr, findSymbolIr, irResult, snapshotIr } from "../../src/mcp/ir-tools.js";
+import { EvidenceExcerptReader } from "../../src/ir/evidence.js";
 import { architectureService } from "../../src/service/architecture-service.js";
 import { createTestRepository, type TestRepository } from "../helpers/repository.js";
 
@@ -29,6 +30,45 @@ async function committedRepository(source: string): Promise<TestRepository> {
 }
 
 describe("ArchitectureService", () => {
+  it("rejects stale projections and mismatched source bytes after an edit", async () => {
+    const repository = await committedRepository("export function beforeEdit() { return 1; }\n");
+    const first = await architectureService.load(repository.root);
+    const symbol = first.atlas.symbols.find((item) => item.name === "beforeEdit")!;
+    expect(symbol.content_hash).toBeTruthy();
+    expect(first.queryStore.getSymbols([symbol.id], 1).items).toHaveLength(1);
+    await repository.write("src/service.ts", "export function afterEdit() { return 2; }\n");
+    const reader = new EvidenceExcerptReader(repository.root);
+    await expect(reader.read("src/service.ts", 1, 1, symbol.content_hash))
+      .rejects.toMatchObject({ code: "stale_evidence", recoverable: true });
+    const updated = await architectureService.loadQuery(repository.root);
+    expect(updated.queryStore.searchSymbols("afterEdit", 5).items.length).toBeGreaterThan(0);
+    const changes = await changesIr(repository.root);
+    expect(changes.changes).toContainEqual(expect.objectContaining({ file: "src/service.ts", source_diff: "" }));
+    expect(() => first.queryStore.getSymbols([symbol.id], 1))
+      .toThrow(expect.objectContaining({ code: "stale_generation", recoverable: true }));
+  });
+
+  it("keeps raw patches out of SQLite and paginated MCP changes including snapshots", async () => {
+    const repository = await committedRepository("export function checkout() { return 1; }\n");
+    await repository.write("src/service.ts", "export function checkout() { return 2; }\n");
+    await repository.write("notes.txt", "private change marker\n");
+    const build = await buildRepository(repository.root, { snapshot: true });
+    const runtime = await architectureService.loadQuery(repository.root);
+    const stored = runtime.queryStore.getSection<{ source_diff: string }>("git_changes", 10).items;
+    expect(stored).toHaveLength(2);
+    expect(stored.every((item) => item.source_diff === "")).toBe(true);
+    const first = await changesIr(repository.root, 1);
+    expect(first.pagination).toMatchObject({ total: 2, returned: 1, has_more: true });
+    const second = await changesIr(repository.root, 1, first.pagination.cursor!);
+    expect(second.pagination.has_more).toBe(false);
+    expect(first.changes[0]!.file).not.toBe(second.changes[0]!.file);
+    const snapshot = await snapshotIr(repository.root, build.snapshotId, "git_changes");
+    expect(snapshot.items).toHaveLength(2);
+    for (const item of [...first.changes, ...second.changes, ...snapshot.items]) {
+      expect(item).toMatchObject({ source_diff: "" });
+    }
+  });
+
   it("preserves canonical ranking for evidence matches and tied lexical scores", async () => {
     const repository = await createTestRepository();
     repositories.push(repository);

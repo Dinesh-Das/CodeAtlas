@@ -3,7 +3,7 @@
   "targetVersion": "0.11.0",
   "releaseArtifact": {
     "codeAtlasVersion": "0.11.0-beta.1",
-    "packageSha256": "b6a505d9c16d7ca32f0cd078e908340d26f344a2ce7bc586436bca44746734d7",
+    "packageSha256": "3e1470fb1a47902e847a7a30cfdd6d40a9ddb3a89ad6c128b5000c552b182fc6",
     "packedFileCount": 623
   },
   "providerEvaluation": null,
@@ -56,9 +56,9 @@
       "id": "fastify-windows",
       "repository": "https://github.com/fastify/fastify",
       "commit": "4cdb0c5def812f5773c952efdb79f1e99dcfae92",
-      "validatedAt": "2026-09-10T03:07:50.402Z",
+      "validatedAt": "2026-12-20T13:55:58.240Z",
       "codeAtlasVersion": "0.11.0-beta.1",
-      "atlasSha256": "b7046c0187577a5f5f30a13fcc03e561585f563483aae31e81cf6e2aef2a300a",
+      "atlasSha256": "7291e34e6854b6087636073d3a7545fbc250688ace13ed8d7a0f88b5e809823a",
       "operatingSystem": "windows",
       "languages": [
         "javascript",
@@ -142,9 +142,9 @@
       "id": "uuid-windows",
       "repository": "https://github.com/uuidjs/uuid",
       "commit": "fd59f0277549d22cc7ec00a7b3b5c9bccb4d3c1d",
-      "validatedAt": "2026-09-10T03:06:25.145Z",
+      "validatedAt": "2026-12-20T13:56:28.089Z",
       "codeAtlasVersion": "0.11.0-beta.1",
-      "atlasSha256": "1de2ee312908e0ccaf2ad0fd8b43e32db33c4d99289fe86c17d5a745819dcc34",
+      "atlasSha256": "4b441b9013bcd4e2e33518f9ce1254e2b0e8bc2a8cacf653f2bf2d38b2cdae8f",
       "operatingSystem": "windows",
       "languages": [
         "javascript",
@@ -186,9 +186,9 @@
       "id": "spring-rest-java-windows",
       "repository": "https://github.com/spring-guides/gs-rest-service",
       "commit": "3f4cef01152596c19bc4d37939409358812b1421",
-      "validatedAt": "2026-09-10T03:07:10.818Z",
+      "validatedAt": "2026-12-20T13:56:54.649Z",
       "codeAtlasVersion": "0.11.0-beta.1",
-      "atlasSha256": "59f117ce53010d569c28d85f10aacb01e8d145b99be1130dde11a06950d703bc",
+      "atlasSha256": "c2b1ddfbad94ed54bfa240dd8d856d4168f614537ef47f40694c7575b492a1d9",
       "operatingSystem": "windows",
       "languages": [
         "java"
@@ -229,14 +229,14 @@
   "largeRepositoryBenchmark": {
     "repository": "freeCodeCamp/freeCodeCamp",
     "commit": "675dd0621db07ffa3622776749edf0714cffd1a0",
-    "validatedAt": "2026-09-10T02:39:10.840Z",
+    "validatedAt": "2026-12-20T13:56:40.212Z",
     "codeAtlasVersion": "0.11.0-beta.1",
     "trackedLoc": 222160,
-    "coldIndexMs": 135002.68,
-    "peakRssMiB": 2507.6,
-    "databaseMiB": 687.7,
-    "searchP95Ms": 13.48,
-    "impactP95Ms": 90.14,
-    "freshnessP95Ms": 907.27
+    "coldIndexMs": 292143.71,
+    "peakRssMiB": 2521.9,
+    "databaseMiB": 682,
+    "searchP95Ms": 17.06,
+    "impactP95Ms": 164.03,
+    "freshnessP95Ms": 1391.25
   }
 }
