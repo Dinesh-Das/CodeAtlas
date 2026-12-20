@@ -30,6 +30,11 @@ All notable changes follow semantic versioning.
 
 ### Fixed
 
+- Keep raw Git patches out of the SQLite atlas, query-only exports, and MCP change and
+  snapshot responses. Read change pages directly from SQLite and use literal Git paths.
+- Reject stale SQLite projections and source excerpts when concurrent edits invalidate the
+  indexed generation or file hash. Refresh dependencies flagged by the npm audit.
+
 - Separate the initial CodeAtlas packet budget from provider token usage. Provider evaluations
   now verify fixture hashes before launch and reject missing turn usage.
 - Require independently reviewed task answers before outcome gates can pass, check required

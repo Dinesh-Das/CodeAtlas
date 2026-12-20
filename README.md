@@ -396,9 +396,9 @@ neighborhood. If the invalidation boundary cannot be proven complete, CodeAtlas 
 reconciliation. Structural, semantic, and search generations advance atomically; architecture is
 materialized separately with the generation it was derived from and repaired on demand when stale.
 
-The SQLite index stores structural metadata, hashes, and derived facts. The cached architecture
-atlas also stores Git patches, which can include source text, string literals, and the complete
-contents of newly added text files. CodeAtlas combines `.gitignore`, nested
+The SQLite index stores structural metadata, hashes, searchable text, and derived facts.
+The SQLite atlas cache and MCP change and snapshot responses omit raw Git patches. Explicit
+local builds retain patches in their exports. CodeAtlas combines `.gitignore`, nested
 `.gitignore`, `.codeatlasignore`, `.codeatlas.yml` exclusions, generated/vendor defaults, and
 secret-path rules. Symlinks or junctions that resolve outside the repository root are skipped.
 

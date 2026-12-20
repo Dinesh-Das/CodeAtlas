@@ -67,7 +67,10 @@ export function generationsFromState(
 }
 
 export function getRepositoryGenerations(database: AtlasDatabase): RepositoryGenerations {
-  return generationsFromState(getRepositoryStates(database));
+  const rows = database.prepare(
+    "SELECT key, value FROM repository_state WHERE key IN (?, ?, ?, ?)",
+  ).all(...Object.values(GENERATION_STATE_KEYS)) as Array<{ key: string; value: string }>;
+  return generationsFromState(Object.fromEntries(rows.map((row) => [row.key, row.value])));
 }
 
 export function nextStructuralGeneration(

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { CodeAtlasError } from "../core/errors.js";
 import { sha256 } from "../core/hashing.js";
 import { resolveExistingPathInside } from "../core/paths.js";
 import { createEvidenceId } from "../ir/evidence.js";
@@ -410,11 +411,16 @@ export async function buildControlFlowForSymbol(
   if (source === undefined) {
     const sourcePath = await resolveExistingPathInside(repositoryRoot, path.resolve(repositoryRoot, symbol.file));
     if (sourcePath === null) return null;
-    try {
-      source = await readFile(sourcePath, "utf8");
-    } catch {
-      return null;
+    const bytes = await readFile(sourcePath).catch(() => null);
+    if (bytes === null) return null;
+    if (symbol.content_hash !== null && sha256(bytes) !== symbol.content_hash) {
+      throw new CodeAtlasError("Source changed during control-flow analysis.", {
+        code: "stale_evidence",
+        recoverable: true,
+        nextActions: ["Retry the request to refresh source evidence."],
+      });
     }
+    source = bytes.toString("utf8");
     files.set(symbol.file, source);
   }
   let root = trees.get(symbol.file);

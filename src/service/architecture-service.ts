@@ -15,6 +15,7 @@ import {
   readAtlasRuntime,
   readAtlasRuntimeManifest,
   persistAtlasRuntime,
+  staleGenerationError,
   type AtlasRuntimeManifest,
 } from "../storage/atlas-cache.js";
 import type { RepositoryGenerations } from "../storage/state.js";
@@ -180,12 +181,12 @@ async function buildQueryRuntime(
   return manifest;
 }
 
-async function readBuiltAtlas(databasePath: string, repositoryRoot: string): Promise<Atlas> {
-  const atlas = readAtlasRuntime(databasePath);
+async function readBuiltAtlas(databasePath: string, repositoryRoot: string, manifest: AtlasRuntimeManifest): Promise<Atlas> {
+  const atlas = readAtlasRuntime(databasePath, manifest);
   if (atlas === null) throw new Error("The SQLite architecture runtime was not persisted by the build.");
   const reader = new EvidenceExcerptReader(repositoryRoot);
   atlas.evidence = await mapWithConcurrency(atlas.evidence, 32, async (evidence) => {
-    const excerpt = await reader.read(evidence.file, evidence.start_line, evidence.end_line);
+    const excerpt = await reader.read(evidence.file, evidence.start_line, evidence.end_line, evidence.file_content_hash);
     return { ...evidence, excerpt: excerpt.excerpt, excerpt_status: excerpt.status };
   });
   assertValidAtlas(atlas);
@@ -248,7 +249,7 @@ export class ArchitectureService {
     let retrieval = elapsed(retrievalStartedAt);
     const key = cacheKey(status, configFingerprint);
     const cached = this.cache.get(repositoryRoot);
-    if (cached?.key === key) {
+    if (cached?.key === key && await readReusableManifest(repositoryRoot, status, configFingerprint, "full")) {
       cached.status = status;
       return {
         repositoryRoot,
@@ -282,12 +283,13 @@ export class ArchitectureService {
         rebuilt = true;
       }
       if (manifest === null) throw new Error("The SQLite architecture runtime manifest is unavailable.");
-      const atlas = await readBuiltAtlas(workspacePaths(repositoryRoot).database, repositoryRoot);
+      if (!reusableBuild(manifest, status, configFingerprint)) throw staleGenerationError();
+      const atlas = await readBuiltAtlas(workspacePaths(repositoryRoot).database, repositoryRoot, manifest);
       retrieval += elapsed(atlasRetrievalStartedAt);
       const projectionStartedAt = performance.now();
       const projection = createAtlasProjection(atlas);
       const projectionMs = elapsed(projectionStartedAt);
-      const queryStore = new SqliteQueryStore(workspacePaths(repositoryRoot).database);
+      const queryStore = new SqliteQueryStore(workspacePaths(repositoryRoot).database, manifest);
       this.cache.set(repositoryRoot, { key, atlas, projection, queryStore, status });
       this.queryCache.set(repositoryRoot, { key, manifest, queryStore, status });
       return {
@@ -321,7 +323,10 @@ export class ArchitectureService {
     const { repositoryRoot, status, freshness, initializedByBuild, configFingerprint } = prepared;
     const key = cacheKey(status, configFingerprint);
     const cached = this.queryCache.get(repositoryRoot);
-    if (cached?.key === key) {
+    const current = cached?.key === key
+      ? await readReusableManifest(repositoryRoot, status, configFingerprint, "query")
+      : null;
+    if (cached && current && cached.manifest.runtime_kind === current.runtime_kind) {
       cached.status = status;
       return {
         repositoryRoot,
@@ -347,7 +352,8 @@ export class ArchitectureService {
         rebuilt = true;
       }
       if (manifest === null) throw new Error("The SQLite architecture runtime manifest is unavailable.");
-      const queryStore = new SqliteQueryStore(workspacePaths(repositoryRoot).database);
+      if (!reusableBuild(manifest, status, configFingerprint)) throw staleGenerationError();
+      const queryStore = new SqliteQueryStore(workspacePaths(repositoryRoot).database, manifest);
       const retrieval = elapsed(retrievalStartedAt);
       this.queryCache.set(repositoryRoot, { key, manifest, queryStore, status });
       return {

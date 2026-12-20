@@ -226,8 +226,10 @@ export async function loadAtlasFromDatabase(input: {
   headCommit: string;
   branch: string;
 }): Promise<Atlas> {
-  const { state, nodeRows, edgeRows, resolutionIssueRows } = input.database.transaction(() => ({
+  const { state, files, nodeRows, edgeRows, resolutionIssueRows } = input.database.transaction(() => ({
     state: repositoryState(input.database),
+    files: input.database.prepare("SELECT path, content_hash FROM files").all() as
+      Array<{ path: string; content_hash: string }>,
     nodeRows: input.database.prepare(
       `SELECT id, kind, name, qualified_name, file_path, language,
               start_line, start_column, end_line, end_column, signature, visibility,
@@ -252,12 +254,8 @@ export async function loadAtlasFromDatabase(input: {
     : input.headCommit;
   const createdAt = state.last_indexed_at ?? new Date(0).toISOString();
   const nodeIds = new Set(nodeRows.map((row) => row.id));
-  const fileContentHashes = new Map<string, string>();
-  for (const row of nodeRows) {
-    if (row.file_path !== null && row.content_hash !== null) {
-      fileContentHashes.set(row.file_path, row.content_hash);
-    }
-  }
+  // Derived nodes can carry a semantic hash distinct from the bytes of their source file.
+  const fileContentHashes = new Map(files.map((file) => [file.path, file.content_hash]));
   const excerptReader = new EvidenceExcerptReader(input.repositoryRoot);
   const evidence = new Map<string, AtlasEvidence>();
 
@@ -278,7 +276,7 @@ export async function loadAtlasFromDatabase(input: {
         symbolId: row.id,
       });
       evidenceIds.push(id);
-      const excerpt = await excerptReader.read(row.file_path, row.start_line, endLine);
+      const excerpt = await excerptReader.read(row.file_path, row.start_line, endLine, fileContentHashes.get(row.file_path));
       evidence.set(id, {
         id,
         file: row.file_path,
@@ -293,7 +291,7 @@ export async function loadAtlasFromDatabase(input: {
         excerpt: excerpt.excerpt,
         excerpt_status: excerpt.status,
         content_hash: row.content_hash,
-        file_content_hash: row.content_hash,
+        file_content_hash: fileContentHashes.get(row.file_path) ?? null,
         range_content_hash: null,
       });
     }
@@ -342,7 +340,7 @@ export async function loadAtlasFromDatabase(input: {
         relationshipId: row.id,
       });
       evidenceIds.push(id);
-      const excerpt = await excerptReader.read(row.file_path, line, line);
+      const excerpt = await excerptReader.read(row.file_path, line, line, fileContentHashes.get(row.file_path));
       evidence.set(id, {
         id,
         file: row.file_path,
@@ -381,7 +379,7 @@ export async function loadAtlasFromDatabase(input: {
   for (const row of resolutionIssueRows) {
     if (!nodeIds.has(row.source_node_id)) continue;
     const metadata = parseMetadata(row.metadata_json);
-    const excerpt = await excerptReader.read(row.file_path, row.line, row.line);
+    const excerpt = await excerptReader.read(row.file_path, row.line, row.line, fileContentHashes.get(row.file_path));
     const evidenceId = createEvidenceId({
       file: row.file_path,
       startLine: row.line,

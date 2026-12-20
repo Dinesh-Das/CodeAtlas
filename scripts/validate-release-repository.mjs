@@ -71,6 +71,11 @@ if (!source || !id) {
     const filename = packed[0]?.filename;
     if (typeof filename !== "string") throw new Error("npm pack did not return a tarball filename.");
     const tarball = path.join(temporaryRoot, filename);
+    const expectedSha256 = options.get("--expected-sha256");
+    if (options.has("--expected-sha256") &&
+        createHash("sha256").update(await readFile(tarball)).digest("hex") !== expectedSha256) {
+      throw new Error("Packed artifact differs from the release evidence. Check the build before validating.");
+    }
     await runNpm(["install", "--no-audit", "--no-fund", tarball], consumerRoot);
 
     const installedRoot = path.join(

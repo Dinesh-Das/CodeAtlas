@@ -128,8 +128,13 @@ async function loadIrRuntime(repositoryPath: string): Promise<IrRuntime> {
   };
 }
 
-async function loadQueryRuntime(repositoryPath: string): Promise<IrQueryRuntime> {
-  const context = await architectureService.loadQuery(repositoryPath);
+async function loadQueryRuntime(repositoryPath: string, requireChanges = false): Promise<IrQueryRuntime> {
+  let context = await architectureService.loadQuery(repositoryPath);
+  // A lightweight search rebuild has no Git projection. Materialize it only for dirty change requests.
+  if (requireChanges && context.status.dirty && context.manifest.runtime_kind === "query") {
+    await architectureService.load(repositoryPath);
+    context = await architectureService.loadQuery(repositoryPath);
+  }
   const configStartedAt = performance.now();
   const [config, v2Config] = await Promise.all([
     loadConfig(context.repositoryRoot),
@@ -263,7 +268,7 @@ function decodeCursor(cursor: string, scope: string, fingerprint: string): numbe
 }
 
 function page<T>(
-  items: readonly T[],
+  items: readonly T[] | { total: number; read: (offset: number, limit: number) => T[] },
   request: PageRequest,
   scope: string,
   runtime: Pick<IrRuntime, "fingerprint" | "maxResultNodes"> | Pick<IrQueryRuntime, "fingerprint" | "maxResultNodes">,
@@ -283,7 +288,9 @@ function page<T>(
   const selected: T[] = [];
   let selectedBytes = 0;
   const maximumPageBytes = 1_000_000;
-  for (const item of items.slice(offset, offset + request.limit)) {
+  const total = "read" in items ? items.total : items.length;
+  const candidates = "read" in items ? items.read(offset, request.limit) : items.slice(offset, offset + request.limit);
+  for (const item of candidates) {
     const itemBytes = Buffer.byteLength(JSON.stringify(item) ?? "null", "utf8");
     if (selectedBytes + itemBytes > maximumPageBytes) {
       if (selected.length === 0) {
@@ -303,13 +310,13 @@ function page<T>(
     selectedBytes += itemBytes;
   }
   const nextOffset = offset + selected.length;
-  const hasMore = nextOffset < items.length;
+  const hasMore = selected.length > 0 && nextOffset < total;
   return {
     items: selected,
     pagination: {
       limit: request.limit,
       returned: selected.length,
-      total: items.length,
+      total,
       cursor: hasMore
         ? encodeCursor({ version: 1, scope, fingerprint: runtime.fingerprint, offset: nextOffset })
         : null,
@@ -392,7 +399,7 @@ async function hydrateEvidence(
 ) {
   const reader = new EvidenceExcerptReader(runtime.repositoryRoot);
   return Promise.all(evidence.map(async (item) => {
-    const excerpt = await reader.read(item.file, item.start_line, item.end_line);
+    const excerpt = await reader.read(item.file, item.start_line, item.end_line, item.file_content_hash);
     return { ...item, excerpt: excerpt.excerpt, excerpt_status: excerpt.status };
   }));
 }
@@ -886,13 +893,17 @@ export async function entrypointsIr(repositoryPath: string, limit = 100, cursor?
 }
 
 export async function changesIr(repositoryPath: string, limit = 100, cursor?: string) {
-  const runtime = await loadQueryRuntime(repositoryPath);
+  const runtime = await loadQueryRuntime(repositoryPath, true);
   const metricsBefore = runtime.queryStore.metrics();
   const retrievalStartedAt = performance.now();
-  const changes = runtime.queryStore.getSection<Atlas["git_changes"][number]>("git_changes", 10_000).items;
+  const result = page({
+    total: runtime.manifest.section_counts.git_changes,
+    read: (offset, count) => runtime.queryStore
+      .getSection<Atlas["git_changes"][number]>("git_changes", count, offset).items
+      .map((change) => ({ ...change, source_diff: "" })),
+  }, { limit, ...(cursor === undefined ? {} : { cursor }) }, "git_changes", runtime);
   runtime.responseContext.timingsMs.retrieval += elapsed(retrievalStartedAt);
   recordStorageMetrics(runtime.responseContext, metricsBefore, runtime.queryStore.metrics());
-  const result = page(changes, { limit, ...(cursor === undefined ? {} : { cursor }) }, "git_changes", runtime);
   return withRuntime({ fingerprint: runtime.fingerprint, changes: result.items, pagination: result.pagination }, runtime);
 }
 
@@ -937,6 +948,7 @@ export const SNAPSHOT_SECTIONS = [
 export type SnapshotSection = (typeof SNAPSHOT_SECTIONS)[number];
 
 function snapshotSectionItems(atlas: Atlas, section: Exclude<SnapshotSection, "summary">): readonly unknown[] {
+  if (section === "git_changes") return atlas.git_changes.map((change) => ({ ...change, source_diff: "" }));
   return atlas[section];
 }
 

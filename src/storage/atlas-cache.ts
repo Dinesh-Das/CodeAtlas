@@ -1,7 +1,8 @@
 import type { Atlas } from "../ir/models.js";
 import { symbolSearchText } from "../analysis/simplification.js";
 import { openDatabase, type AtlasDatabase } from "./database.js";
-import type { RepositoryGenerations } from "./state.js";
+import { getRepositoryGenerations, type RepositoryGenerations } from "./state.js";
+import { CodeAtlasError } from "../core/errors.js";
 
 const ARRAY_SECTIONS = [
   "symbols",
@@ -34,6 +35,31 @@ export interface AtlasRuntimeManifest {
   snapshot: Atlas["snapshot"];
   statistics: Atlas["statistics"];
   section_counts: Record<ArraySection | "impact", number>;
+}
+
+export function staleGenerationError(): CodeAtlasError {
+  return new CodeAtlasError("The index changed during the query.", {
+    code: "stale_generation",
+    recoverable: true,
+    nextActions: ["Retry the query without a cursor to use the current index."],
+  });
+}
+
+export function assertRuntimeGeneration(
+  database: AtlasDatabase,
+  expected: AtlasRuntimeManifest,
+  actual: AtlasRuntimeManifest | null,
+): void {
+  const generations = getRepositoryGenerations(database);
+  if (actual === null || actual.current_fingerprint !== expected.current_fingerprint ||
+      actual.v2_config_fingerprint !== expected.v2_config_fingerprint ||
+      actual.git_base !== expected.git_base || actual.git_head !== expected.git_head ||
+      actual.snapshot.id !== expected.snapshot.id ||
+      (["structural", "semantic", "search", "architecture"] as const).some((key) =>
+        actual.generations[key] !== expected.generations[key] ||
+        generations[key] !== expected.generations[key])) {
+    throw staleGenerationError();
+  }
 }
 
 function itemId(section: ArraySection, item: unknown, ordinal: number): string {
@@ -88,13 +114,16 @@ export function persistAtlasRuntime(
       "INSERT INTO atlas_symbol_search(id, text) VALUES (?, ?)",
     );
     database.transaction(() => {
+      assertRuntimeGeneration(database, manifest, manifest);
       database.exec("DELETE FROM atlas_sections; DELETE FROM atlas_symbol_search;");
       replaceMetadata.run(JSON.stringify(manifest), now);
       for (const section of ARRAY_SECTIONS) {
         for (const [ordinal, item] of atlas[section].entries()) {
           const persisted = section === "evidence" && typeof item === "object" && item !== null
             ? { ...item, excerpt: null, excerpt_status: "unavailable" }
-            : item;
+            : section === "git_changes"
+              ? { ...(item as Atlas["git_changes"][number]), source_diff: "" }
+              : item;
           insertSection.run(section, ordinal, itemId(section, item, ordinal), JSON.stringify(persisted));
         }
       }
@@ -102,7 +131,7 @@ export function persistAtlasRuntime(
       for (const symbol of atlas.symbols) {
         insertSearch.run(symbol.id, symbolSearchText(symbol, atlas));
       }
-    })();
+    }).immediate();
   } finally {
     database.close();
   }
@@ -127,7 +156,7 @@ function readSection<T>(database: AtlasDatabase, section: string): T[] {
   return rows.map((row) => JSON.parse(row.payload_json) as T);
 }
 
-export function readAtlasRuntime(databasePath: string): Atlas | null {
+export function readAtlasRuntime(databasePath: string, expected: AtlasRuntimeManifest): Atlas | null {
   const database = openDatabase(databasePath, { readonly: true });
   try {
     return database.transaction(() => {
@@ -136,6 +165,7 @@ export function readAtlasRuntime(databasePath: string): Atlas | null {
         | undefined;
       if (metadata === undefined) return null;
       const manifest = JSON.parse(metadata.payload_json) as AtlasRuntimeManifest;
+      assertRuntimeGeneration(database, expected, manifest);
       const sections = Object.fromEntries(ARRAY_SECTIONS.map((section) =>
         [section, readSection(database, section)]
       )) as unknown as Pick<Atlas, ArraySection>;

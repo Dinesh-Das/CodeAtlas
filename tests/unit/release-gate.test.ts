@@ -8,6 +8,28 @@ import { expect, it } from "vitest";
 
 const execFile = promisify(execFileCallback);
 
+it("selects the pinned commits and original runners or a single validated release target", async () => {
+  const select = async (inputs: Record<string, unknown>) => {
+    const { stdout } = await execFile(process.execPath, ["scripts/release-targets.mjs"], {
+      env: { ...process.env, INPUTS: JSON.stringify(inputs) },
+      windowsHide: true,
+    });
+    expect(stdout).toMatch(/^matrix=/u);
+    return JSON.parse(stdout.slice("matrix=".length)).include;
+  };
+  const evidence = JSON.parse(await readFile("release-evidence.json", "utf8"));
+  const runners = { linux: "ubuntu-latest", windows: "windows-latest", macos: "macos-latest" };
+  expect(await select({ refresh_pins: true })).toEqual(evidence.independentRepositories.map(
+    (entry: { id: string; repository: string; commit: string; operatingSystem: keyof typeof runners }) =>
+      ({ id: entry.id, repository: entry.repository, ref: entry.commit, runner: runners[entry.operatingSystem] }),
+  ));
+  const target = { repository: "https://example.com/org/repo", ref: "main", runner: "ubuntu-latest" };
+  expect(await select({ ...target, audit_id: "example" })).toEqual([{ ...target, id: "example" }]);
+  for (const invalid of [{ repository: "file:///tmp" }, { ref: "--help" }, { runner: "self-hosted" }]) {
+    await expect(select({ ...target, audit_id: "example", ...invalid })).rejects.toThrow();
+  }
+});
+
 it("blocks prerelease artifact drift while allowing incomplete stable evaluation evidence", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "codeatlas-release-gate-"));
   try {

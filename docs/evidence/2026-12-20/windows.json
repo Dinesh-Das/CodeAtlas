@@ -1,0 +1,228 @@
+{
+  "platform": "win32-x64",
+  "node": "v24.12.0",
+  "releaseArtifact": {
+    "codeAtlasVersion": "0.11.0-beta.1",
+    "packageSha256": "3e1470fb1a47902e847a7a30cfdd6d40a9ddb3a89ad6c128b5000c552b182fc6",
+    "packedFileCount": 623
+  },
+  "independentRepositories": [
+    {
+      "id": "ajv-windows",
+      "repository": "https://github.com/ajv-validator/ajv",
+      "commit": "f177fe323420ccb23e1a79445fd470cbf80aee7c",
+      "validatedAt": "2026-12-20T13:57:31.877Z",
+      "codeAtlasVersion": "0.11.0-beta.1",
+      "atlasSha256": "269a3c3845895a9e782add1ebb56ea97f5ff4aa649c10faed2b603d4072fc1da",
+      "operatingSystem": "windows",
+      "languages": [
+        "javascript",
+        "typescript"
+      ],
+      "checks": {
+        "install": true,
+        "index": true,
+        "overview": true,
+        "architectureAnswerGrounded": true,
+        "noIndexingFailures": true
+      },
+      "verifiedRelationshipPercent": 81.3,
+      "unresolvedRelationshipPercent": 1.3
+    },
+    {
+      "id": "chalk-windows",
+      "repository": "https://github.com/chalk/chalk",
+      "commit": "661317e6f91fe7c90306c2c48ea9354562ee9146",
+      "validatedAt": "2026-12-20T13:57:47.308Z",
+      "codeAtlasVersion": "0.11.0-beta.1",
+      "atlasSha256": "0ba47544b2802758c54569161e6f73e0707e0dee12bad4ff6ca6c21b007bbd82",
+      "operatingSystem": "windows",
+      "languages": [
+        "javascript",
+        "typescript"
+      ],
+      "checks": {
+        "install": true,
+        "index": true,
+        "overview": true,
+        "architectureAnswerGrounded": true,
+        "noIndexingFailures": true
+      },
+      "verifiedRelationshipPercent": 96.7,
+      "unresolvedRelationshipPercent": 0.7
+    },
+    {
+      "id": "fastify-windows",
+      "repository": "https://github.com/fastify/fastify",
+      "commit": "4cdb0c5def812f5773c952efdb79f1e99dcfae92",
+      "validatedAt": "2026-12-20T13:55:58.240Z",
+      "codeAtlasVersion": "0.11.0-beta.1",
+      "atlasSha256": "7291e34e6854b6087636073d3a7545fbc250688ace13ed8d7a0f88b5e809823a",
+      "operatingSystem": "windows",
+      "languages": [
+        "javascript",
+        "typescript"
+      ],
+      "checks": {
+        "install": true,
+        "index": true,
+        "overview": true,
+        "architectureAnswerGrounded": true,
+        "noIndexingFailures": true
+      },
+      "verifiedRelationshipPercent": 79.1,
+      "unresolvedRelationshipPercent": 0.7
+    },
+    {
+      "id": "ky-windows",
+      "repository": "https://github.com/sindresorhus/ky",
+      "commit": "d27ad21266d162ee218d4ea69dce192b84b6f967",
+      "validatedAt": "2026-12-20T13:58:05.939Z",
+      "codeAtlasVersion": "0.11.0-beta.1",
+      "atlasSha256": "bf8979925f05e48decc671d41804f4c192b5413541cbab3c78f5bf0fcab1f048",
+      "operatingSystem": "windows",
+      "languages": [
+        "typescript"
+      ],
+      "checks": {
+        "install": true,
+        "index": true,
+        "overview": true,
+        "architectureAnswerGrounded": true,
+        "noIndexingFailures": true
+      },
+      "verifiedRelationshipPercent": 95.3,
+      "unresolvedRelationshipPercent": 0.5
+    },
+    {
+      "id": "mcp-typescript-sdk-windows",
+      "repository": "https://github.com/modelcontextprotocol/typescript-sdk",
+      "commit": "dcc01028ff6a499a5728c2b6181c1727d52e2fab",
+      "validatedAt": "2026-12-20T14:00:00.795Z",
+      "codeAtlasVersion": "0.11.0-beta.1",
+      "atlasSha256": "f586a657e383bbc6bfe935e4fd2a95c8c5e4f50c717a8506b675c56d43c110bc",
+      "operatingSystem": "windows",
+      "languages": [
+        "javascript",
+        "typescript"
+      ],
+      "checks": {
+        "install": true,
+        "index": true,
+        "overview": true,
+        "architectureAnswerGrounded": true,
+        "noIndexingFailures": true
+      },
+      "verifiedRelationshipPercent": 83,
+      "unresolvedRelationshipPercent": 2.4
+    },
+    {
+      "id": "sampleproject-windows",
+      "repository": "https://github.com/pypa/sampleproject",
+      "commit": "621e4974ca25ce531773def586ba3ed8e736b3fc",
+      "validatedAt": "2026-12-20T14:00:11.631Z",
+      "codeAtlasVersion": "0.11.0-beta.1",
+      "atlasSha256": "02c3cf5a2f7fcb9e8887c89821c69e6309f52e527fc4e3d6aefc622a47d0a2f9",
+      "operatingSystem": "windows",
+      "languages": [
+        "python"
+      ],
+      "checks": {
+        "install": true,
+        "index": true,
+        "overview": true,
+        "architectureAnswerGrounded": true,
+        "noIndexingFailures": true
+      },
+      "verifiedRelationshipPercent": 75,
+      "unresolvedRelationshipPercent": 0
+    },
+    {
+      "id": "uuid-windows",
+      "repository": "https://github.com/uuidjs/uuid",
+      "commit": "fd59f0277549d22cc7ec00a7b3b5c9bccb4d3c1d",
+      "validatedAt": "2026-12-20T13:56:28.089Z",
+      "codeAtlasVersion": "0.11.0-beta.1",
+      "atlasSha256": "4b441b9013bcd4e2e33518f9ce1254e2b0e8bc2a8cacf653f2bf2d38b2cdae8f",
+      "operatingSystem": "windows",
+      "languages": [
+        "javascript",
+        "typescript"
+      ],
+      "checks": {
+        "install": true,
+        "index": true,
+        "overview": true,
+        "architectureAnswerGrounded": true,
+        "noIndexingFailures": true
+      },
+      "verifiedRelationshipPercent": 97.8,
+      "unresolvedRelationshipPercent": 0.4
+    },
+    {
+      "id": "go-example-windows",
+      "repository": "https://github.com/golang/example",
+      "commit": "7f05d217867b2af52b0a28c6d1c91df97e1b5b39",
+      "validatedAt": "2026-12-20T14:00:21.925Z",
+      "codeAtlasVersion": "0.11.0-beta.1",
+      "atlasSha256": "b192cc18b56f01ec4600fd9350cef4586ed93ef1cb10633cc344389b15ac6e49",
+      "operatingSystem": "windows",
+      "languages": [
+        "go",
+        "javascript"
+      ],
+      "checks": {
+        "install": true,
+        "index": true,
+        "overview": true,
+        "architectureAnswerGrounded": true,
+        "noIndexingFailures": true
+      },
+      "verifiedRelationshipPercent": 67.7,
+      "unresolvedRelationshipPercent": 2.7
+    },
+    {
+      "id": "spring-rest-java-windows",
+      "repository": "https://github.com/spring-guides/gs-rest-service",
+      "commit": "3f4cef01152596c19bc4d37939409358812b1421",
+      "validatedAt": "2026-12-20T13:56:54.649Z",
+      "codeAtlasVersion": "0.11.0-beta.1",
+      "atlasSha256": "c2b1ddfbad94ed54bfa240dd8d856d4168f614537ef47f40694c7575b492a1d9",
+      "operatingSystem": "windows",
+      "languages": [
+        "java"
+      ],
+      "checks": {
+        "install": true,
+        "index": true,
+        "overview": true,
+        "architectureAnswerGrounded": true,
+        "noIndexingFailures": true
+      },
+      "verifiedRelationshipPercent": 100,
+      "unresolvedRelationshipPercent": 0
+    },
+    {
+      "id": "mdbook-rust-windows",
+      "repository": "https://github.com/rust-lang/mdBook",
+      "commit": "6a75867463828eb5b0b00f78feb0224c1bbc39aa",
+      "validatedAt": "2026-12-20T14:01:08.403Z",
+      "codeAtlasVersion": "0.11.0-beta.1",
+      "atlasSha256": "84d2087422892f7f758be44730d0d8f3e5708ffa1310ca0c505e952b36ec897b",
+      "operatingSystem": "windows",
+      "languages": [
+        "javascript",
+        "rust"
+      ],
+      "checks": {
+        "install": true,
+        "index": true,
+        "overview": true,
+        "architectureAnswerGrounded": true,
+        "noIndexingFailures": true
+      },
+      "verifiedRelationshipPercent": 52.6,
+      "unresolvedRelationshipPercent": 10.5
+    }
+  ]
+}

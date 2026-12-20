@@ -1,21 +1,23 @@
 name: Stable Release Evidence
-run-name: Validate ${{ inputs.audit_id }} on ${{ inputs.runner }}
+run-name: Validate ${{ inputs.refresh_pins && 'all pinned repositories' || inputs.audit_id }}
 
 on:
   workflow_dispatch:
     inputs:
+      refresh_pins:
+        description: Recheck all commits and operating systems in release-evidence.json (ignore single-target inputs)
+        type: boolean
+        default: false
       repository:
         description: HTTPS URL of an independent public Git repository
-        required: true
         type: string
       ref:
-        description: Branch or tag to validate
+        description: Branch, tag or full commit to validate
         required: true
         default: main
         type: string
       audit_id:
         description: Unique stable-release evidence ID
-        required: true
         type: string
       runner:
         description: Operating system to record
@@ -31,14 +33,30 @@ permissions:
   contents: read
 
 jobs:
+  targets:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: select
+        env:
+          INPUTS: ${{ toJSON(inputs) }}
+        run: node scripts/release-targets.mjs >> "$GITHUB_OUTPUT"
   validate:
-    name: Validate ${{ inputs.audit_id }} on ${{ inputs.runner }}
-    runs-on: ${{ inputs.runner }}
+    needs: targets
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
+    name: Validate ${{ matrix.id }} on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
-      TARGET_REPOSITORY: ${{ inputs.repository }}
-      TARGET_REF: ${{ inputs.ref }}
-      AUDIT_ID: ${{ inputs.audit_id }}
+      TARGET_REPOSITORY: ${{ matrix.repository }}
+      TARGET_REF: ${{ matrix.ref }}
+      AUDIT_ID: ${{ matrix.id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -51,22 +69,25 @@ jobs:
       - name: Clone the independent repository
         shell: pwsh
         run: |
-          node -e "const value=new URL(process.env.TARGET_REPOSITORY); if(value.protocol!=='https:'||value.username||value.password) throw new Error('repository must be credential-free HTTPS')"
           git init external-repository
           git -C external-repository remote add origin $env:TARGET_REPOSITORY
-          git -C external-repository fetch --depth 1 origin $env:TARGET_REF
+          git -C external-repository fetch --depth 1 -- origin $env:TARGET_REF
           git -C external-repository checkout --detach FETCH_HEAD
+          if ($env:TARGET_REF -match '^[0-9a-f]{40}$' -and (git -C external-repository rev-parse HEAD) -ne $env:TARGET_REF) {
+            throw "The checked-out commit differs from the evidence pin."
+          }
       - name: Validate the packed artifact
         shell: pwsh
         run: >-
           npm run validate:repository --
           --repository external-repository
           --id $env:AUDIT_ID
+          --expected-sha256 (Get-Content -Raw release-evidence.json | ConvertFrom-Json).releaseArtifact.packageSha256
           --output release-validation.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: stable-release-evidence-${{ inputs.audit_id }}-${{ inputs.runner }}
+          name: stable-release-evidence-${{ matrix.id }}-${{ matrix.runner }}
           path: release-validation.json
           if-no-files-found: warn
           retention-days: 90
