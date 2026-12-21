@@ -12,9 +12,9 @@
       "id": "ajv-linux",
       "repository": "https://github.com/ajv-validator/ajv",
       "commit": "f177fe323420ccb23e1a79445fd470cbf80aee7c",
-      "validatedAt": "2026-09-10T03:05:06.289Z",
+      "validatedAt": "2026-12-21T02:56:07.573Z",
       "codeAtlasVersion": "0.11.0-beta.1",
-      "atlasSha256": "6d57ca75a2c46849b2ec6b631b2a794ffeb7de397c12fbd80608ebaa9fee7714",
+      "atlasSha256": "825f1c45d4244699147025155093cb0651a8abef0a92c79d7e2df6c41e4dbfec",
       "operatingSystem": "linux",
       "languages": [
         "javascript",
@@ -34,9 +34,9 @@
       "id": "chalk-macos",
       "repository": "https://github.com/chalk/chalk",
       "commit": "661317e6f91fe7c90306c2c48ea9354562ee9146",
-      "validatedAt": "2026-09-10T03:04:53.047Z",
+      "validatedAt": "2026-12-21T02:55:59.134Z",
       "codeAtlasVersion": "0.11.0-beta.1",
-      "atlasSha256": "e18463df7fed339d1a70fe2dff48e5030a31fcec2580f29569781b7aa51f5ea7",
+      "atlasSha256": "7367ba6e694d436198c5e9d9ecee224397f6542094c51bc93acc48ec6946c775",
       "operatingSystem": "macos",
       "languages": [
         "javascript",
@@ -78,9 +78,9 @@
       "id": "ky-macos",
       "repository": "https://github.com/sindresorhus/ky",
       "commit": "d27ad21266d162ee218d4ea69dce192b84b6f967",
-      "validatedAt": "2026-09-10T03:04:56.989Z",
+      "validatedAt": "2026-12-21T02:56:13.849Z",
       "codeAtlasVersion": "0.11.0-beta.1",
-      "atlasSha256": "5e60abdea081191a6395a556a01f8fe0ec7dc948927aae2eb97474c60d0fa210",
+      "atlasSha256": "252889b0b33a5cd68a7fc8f2d565f22fe4678d0892d43b3bbbc8c914db52bed5",
       "operatingSystem": "macos",
       "languages": [
         "typescript"
@@ -99,9 +99,9 @@
       "id": "mcp-typescript-sdk-linux",
       "repository": "https://github.com/modelcontextprotocol/typescript-sdk",
       "commit": "dcc01028ff6a499a5728c2b6181c1727d52e2fab",
-      "validatedAt": "2026-09-10T03:07:03.993Z",
+      "validatedAt": "2026-12-21T02:58:44.627Z",
       "codeAtlasVersion": "0.11.0-beta.1",
-      "atlasSha256": "921af303ea235707aa4910a996c2d2de95e07ecec0c3e2d7f218a7a9fff1c156",
+      "atlasSha256": "df200b3645ade6abf9482d2d9ebcaf2163ad03e517b3e7965c8a5e89e7203ec4",
       "operatingSystem": "linux",
       "languages": [
         "javascript",
@@ -121,9 +121,9 @@
       "id": "sampleproject-linux",
       "repository": "https://github.com/pypa/sampleproject",
       "commit": "621e4974ca25ce531773def586ba3ed8e736b3fc",
-      "validatedAt": "2026-09-10T03:04:53.023Z",
+      "validatedAt": "2026-12-21T02:56:01.007Z",
       "codeAtlasVersion": "0.11.0-beta.1",
-      "atlasSha256": "604f9ce337ea6d4a3abfd7a204337b8a858a1b537fb7106f9a9df9c4c77dc825",
+      "atlasSha256": "79683e6d6813847d200dce82c6e02a94fe164862cd1afb68a6bb0505068ab791",
       "operatingSystem": "linux",
       "languages": [
         "python"
@@ -164,9 +164,9 @@
       "id": "go-example-linux",
       "repository": "https://github.com/golang/example",
       "commit": "7f05d217867b2af52b0a28c6d1c91df97e1b5b39",
-      "validatedAt": "2026-09-10T03:05:03.543Z",
+      "validatedAt": "2026-12-21T02:56:08.556Z",
       "codeAtlasVersion": "0.11.0-beta.1",
-      "atlasSha256": "03ddb57811f9d9814437e5c890c85ba753b03035b1f96c10c9a667fa8372624a",
+      "atlasSha256": "89a86a0209430840919310fd9919da9e256a2b2b36dd02ffe34359491f1839bc",
       "operatingSystem": "linux",
       "languages": [
         "go",
@@ -207,9 +207,9 @@
       "id": "mdbook-rust-macos",
       "repository": "https://github.com/rust-lang/mdBook",
       "commit": "6a75867463828eb5b0b00f78feb0224c1bbc39aa",
-      "validatedAt": "2026-09-10T03:05:43.810Z",
+      "validatedAt": "2026-12-21T02:56:55.873Z",
       "codeAtlasVersion": "0.11.0-beta.1",
-      "atlasSha256": "aeca7b05479c7c5d5280f075b411c5a2cf92f05e69195ac44c0afb5e8d02e689",
+      "atlasSha256": "6ce3c5fbb61900da50f579a68198c729d221fb60221945d296a425fb0096f978",
       "operatingSystem": "macos",
       "languages": [
         "javascript",
