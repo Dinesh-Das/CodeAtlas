@@ -6,8 +6,18 @@ temporary consumer, built the target in a clean clone, and checked the architect
 and relationship thresholds. All ten passed. The three Windows slots in
 [`release-evidence.json`](../../../release-evidence.json) use these results.
 
-The four Linux and three macOS records are older than 90 days. Use the **Stable Release
-Evidence** workflow with `refresh_pins` to renew the matrix on the original runners.
+## Linux and macOS follow-up on 21 December 2026
+
+All seven renewals passed on the original runners at CodeAtlas revision
+[`1910910`](https://github.com/Dinesh-Das/CodeAtlas/commit/1910910fa44d0116e1260c9d3dd318d7be9ffd95).
+Each job checked the package SHA-256 before installation. The resulting records in
+[`release-evidence.json`](../../../release-evidence.json) retain the original repository commits.
+
+| Runner | GitHub Actions runs |
+| --- | --- |
+| Linux | [Ajv](https://github.com/Dinesh-Das/CodeAtlas/actions/runs/50717532513), [MCP TypeScript SDK](https://github.com/Dinesh-Das/CodeAtlas/actions/runs/50717542508), [Python sample project](https://github.com/Dinesh-Das/CodeAtlas/actions/runs/50717546560), [Go examples](https://github.com/Dinesh-Das/CodeAtlas/actions/runs/50717550209) |
+| macOS | [Chalk](https://github.com/Dinesh-Das/CodeAtlas/actions/runs/50717535939), [Ky](https://github.com/Dinesh-Das/CodeAtlas/actions/runs/50717539267), [mdBook](https://github.com/Dinesh-Das/CodeAtlas/actions/runs/50717553964) |
+
 The held-out suite passed fixture validation and matched the registered digest. No scored
 provider responses or independent review were collected. Stable release remains blocked.
 
