@@ -74,6 +74,27 @@ Git repository, invokes the installed binary, initializes CodeAtlas, and verifie
 Prerelease versions publish under their prerelease identifier (`beta`, `rc`, and so on) rather
 than npm's `latest` dist-tag. Stable versions publish to `latest`.
 
+## Recover after npm accepts a release
+
+If the publish log confirms npm accepted a version, keep the original tag and do not
+rerun the npm publish job. Metadata and tarballs can become available at different times.
+The separate registry job allows 15 minutes in total for both reads. It verifies the tarball
+SHA-256 from the tagged evidence and compares its packaged `server.json` with the tagged file.
+An integrity mismatch stops publication immediately.
+
+To finish MCP registration for an existing npm version, run **Actions → npm Release →
+Run workflow** on `main` with the exact tag, or use the CLI.
+
+```bash
+gh workflow run release.yml --ref main -f tag=v0.11.0-beta.1
+```
+
+Manual runs skip npm publication. The workflow uses the verification script on `main`
+and reads the manifest and evidence from the selected tag. It publishes only if the
+exact MCP version is absent, then allows up to five minutes for registry visibility.
+Confirm that the **Verify npm and register MCP server** job succeeds. A matching existing
+entry is verified without a second write.
+
 ## Rollback
 
 Retain the previous known-good package version and dist-tag before publishing. If installation,
