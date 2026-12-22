@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { validateReleaseArtifact, validateStableReleaseEvidence } from "../dist/release/evidence.js";
 import { createPackageFingerprint } from "./package-fingerprint.mjs";
+import { validateMcpMetadata } from "./validate-mcp-metadata.mjs";
 
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 const packageLock = JSON.parse(await readFile("package-lock.json", "utf8"));
@@ -11,8 +12,14 @@ const ciWorkflow = await readFile(".github/workflows/ci.yml", "utf8");
 const codeqlWorkflow = await readFile(".github/workflows/codeql.yml", "utf8");
 const evidenceWorkflow = await readFile(".github/workflows/release-evidence.yml", "utf8");
 const evidence = JSON.parse(await readFile("release-evidence.json", "utf8"));
+const server = JSON.parse(await readFile("server.json", "utf8"));
 const version = packageJson.version;
 const errors = [];
+errors.push(...validateMcpMetadata(
+  packageJson,
+  server,
+  process.env.GITHUB_REF_TYPE === "tag" ? process.env.GITHUB_REPOSITORY_OWNER : undefined,
+));
 
 if (packageLock.version !== version || packageLock.packages?.[""]?.version !== version) {
   errors.push("package-lock.json is not synchronized with package.json.");

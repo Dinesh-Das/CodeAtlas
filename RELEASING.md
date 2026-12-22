@@ -86,7 +86,7 @@ To finish MCP registration for an existing npm version, run **Actions → npm Re
 Run workflow** on `main` with the exact tag, or use the CLI.
 
 ```bash
-gh workflow run release.yml --ref main -f tag=v0.11.0-beta.1
+gh workflow run release.yml --ref main -f tag=v0.11.0-beta.2
 ```
 
 Manual runs skip npm publication. The workflow uses the verification script on `main`

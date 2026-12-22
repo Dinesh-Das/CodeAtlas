@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 const packageName = "@dinesh-das/codeatlas";
-const serverName = "io.github.dinesh-das/codeatlas";
+const serverName = "io.github.Dinesh-Das/codeatlas";
 
 // Retry only reads. A failed verification must never replay either publication.
 async function registryRead(url, deadline, { binary = false, allowMissing = false } = {}) {
