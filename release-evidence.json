@@ -2,8 +2,8 @@
   "schemaVersion": 4,
   "targetVersion": "0.11.0",
   "releaseArtifact": {
-    "codeAtlasVersion": "0.11.0-beta.1",
-    "packageSha256": "3e1470fb1a47902e847a7a30cfdd6d40a9ddb3a89ad6c128b5000c552b182fc6",
+    "codeAtlasVersion": "0.11.0-beta.2",
+    "packageSha256": "53b41b5c28a46a224210cd193cff464fa8482b6aa58263187a7ce7771f99c714",
     "packedFileCount": 623
   },
   "providerEvaluation": null,

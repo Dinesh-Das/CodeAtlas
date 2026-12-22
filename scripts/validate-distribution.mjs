@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { validateMcpMetadata } from "./validate-mcp-metadata.mjs";
 
 const readJson = async (file) => JSON.parse(await readFile(file, "utf8"));
 const [packageMetadata, server, compatibility, evidence, adapterExpected, adapterActual] =
@@ -12,6 +13,7 @@ const [packageMetadata, server, compatibility, evidence, adapterExpected, adapte
   ]);
 const releaseWorkflow = await readFile(".github/workflows/release.yml", "utf8");
 const errors = [];
+errors.push(...validateMcpMetadata(packageMetadata, server));
 const failUnless = (condition, message) => {
   if (!condition) errors.push(message);
 };

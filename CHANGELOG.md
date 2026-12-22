@@ -67,6 +67,14 @@ All notable changes follow semantic versioning.
   `proxy-addr`, and `source-map-js` lockfile entries; the dependency audit reports no known
   vulnerabilities as of 2026-10-21.
 
+## 0.11.0-beta.2 - 2026-12-22
+
+### Fixed
+
+- Corrected the MCP Registry name to match the GitHub owner’s capitalization.
+- Added a release check for matching MCP names and GitHub owner capitalization.
+- Extended npm propagation verification and added an MCP-only recovery path.
+
 ## 0.11.0-beta.1 - 2026-09-09
 
 ### Added

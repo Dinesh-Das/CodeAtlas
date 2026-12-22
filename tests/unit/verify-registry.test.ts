@@ -13,7 +13,7 @@ vi.mock("node:timers/promises", () => ({
 const version = "1.0.0-beta.1";
 const metadata = {
   name: "@dinesh-das/codeatlas",
-  mcpName: "io.github.dinesh-das/codeatlas",
+  mcpName: "io.github.Dinesh-Das/codeatlas",
   version,
   dist: { tarball: `https://registry.npmjs.org/@dinesh-das/codeatlas/-/codeatlas-${version}.tgz` },
 };
@@ -87,7 +87,7 @@ it("only treats a missing exact MCP version as permission to publish", async () 
     .mockResolvedValueOnce(new Response(null, { status: 403 }));
   vi.stubGlobal("fetch", request);
   expect(await checkMcp(version, true)).toBe(false);
-  expect(request.mock.calls[0]![0]).toContain(`io.github.dinesh-das%2Fcodeatlas/versions/${version}`);
+  expect(request.mock.calls[0]![0]).toContain(`io.github.Dinesh-Das%2Fcodeatlas/versions/${version}`);
   expect(await checkMcp(version, true)).toBe(true);
   await expect(checkMcp(version, true)).rejects.toThrow("Unexpected MCP");
   await expect(checkMcp(version, true)).rejects.toThrow("Unexpected MCP");

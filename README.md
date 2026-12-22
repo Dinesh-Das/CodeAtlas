@@ -476,5 +476,5 @@ dependency installation requires a supported Node.js runtime and platform toolch
 - [Security policy](SECURITY.md)
 - [Canonical IR compatibility](docs/canonical-ir-compatibility.md)
 
-The source and release metadata are prepared for `0.11.0-beta.1`. The release workflow publishes
+The source and release metadata are prepared for `0.11.0-beta.2`. The release workflow publishes
 the exact tagged artifact to npm and the MCP Registry after every validation job succeeds.

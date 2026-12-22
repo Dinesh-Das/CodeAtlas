@@ -36,7 +36,7 @@ it("blocks prerelease artifact drift while allowing incomplete stable evaluation
     for (const file of [
       ".github/workflows/release.yml", ".github/workflows/ci.yml",
       ".github/workflows/codeql.yml", ".github/workflows/release-evidence.yml",
-      "scripts/release-gate.mjs",
+      "scripts/release-gate.mjs", "scripts/validate-mcp-metadata.mjs",
     ]) {
       const target = path.join(root, file);
       await mkdir(path.dirname(target), { recursive: true });
@@ -44,7 +44,14 @@ it("blocks prerelease artifact drift while allowing incomplete stable evaluation
     }
     const version = "1.0.0-beta.1";
     await mkdir(path.join(root, "src"));
-    await writeFile(path.join(root, "package.json"), JSON.stringify({ type: "module", version }));
+    await writeFile(path.join(root, "package.json"), JSON.stringify({
+      name: "@dinesh-das/codeatlas", type: "module", version,
+      repository: { url: "git+https://github.com/Dinesh-Das/CodeAtlas.git" },
+      mcpName: "io.github.Dinesh-Das/codeatlas",
+    }));
+    await writeFile(path.join(root, "server.json"), JSON.stringify({
+      name: "io.github.Dinesh-Das/codeatlas",
+    }));
     await writeFile(path.join(root, "package-lock.json"), JSON.stringify({
       version, packages: { "": { version } },
     }));
@@ -72,6 +79,7 @@ it("blocks prerelease artifact drift while allowing incomplete stable evaluation
       cwd: root, windowsHide: true, timeout: 10_000,
       env: {
         ...process.env,
+        GITHUB_REF_TYPE: "branch",
         CODEATLAS_TEST_EVIDENCE_MODULE: pathToFileURL(path.resolve("dist/release/evidence.js")).href,
       },
     });
