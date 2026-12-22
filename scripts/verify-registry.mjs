@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFile, readFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -54,8 +55,16 @@ export async function verifyNpm(version, artifact, manifest, timeoutMs = 15 * 60
   if (createHash("sha256").update(bytes).digest("hex") !== artifact.packageSha256) {
     throw new Error("Published tarball differs from the release SHA-256.");
   }
-  const packed = execFileSync("tar", ["-xzOf", "-", "package/server.json"], { input: bytes });
-  if (!packed.equals(manifest)) throw new Error("The npm and tagged server.json files differ.");
+  // BSD tar can close stdin before Node finishes writing the archive on macOS.
+  const dir = await mkdtemp(join(tmpdir(), "codeatlas-npm-"));
+  try {
+    const archive = join(dir, "package.tgz");
+    await writeFile(archive, bytes);
+    const packed = execFileSync("tar", ["-xzOf", archive, "package/server.json"]);
+    if (!packed.equals(manifest)) throw new Error("The npm and tagged server.json files differ.");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
   console.log(`Verified ${packageName}@${version} and its packaged server.json.`);
 }
 
